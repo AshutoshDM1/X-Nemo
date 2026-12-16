@@ -24,19 +24,6 @@
   "packageManager": "pnpm@12.29.0",
   "type": "module",
   "private": true,
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "@biomejs/biome",
-      "oxlint",
-      "lefthook",
-      "sharp",
-      "husky",
-      "@tailwindcss/oxide",
-      "@prisma/client",
-      "prisma"
-    ]
-  },
   "workspaces": [
     "apps/*",
     "packages/*"

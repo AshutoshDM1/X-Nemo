@@ -1,8 +1,8 @@
 import express from "express";
-import { auth, trustedOrigins } from "@packages/auth";
+import { auth, trustedOrigins } from "./auth/index.js";
 import { toNodeHandler } from "better-auth/node";
 import cors from "cors";
-import { db, users } from "@packages/db";
+import { db, users } from "./db/index.js";
 
 const app = express();
 if (!process.env.PORT) {
@@ -25,7 +25,7 @@ app.use(express.json());
 // Root route
 app.get("/", (req, res) => {
   res.json({
-    message: "Welcome to the Morax Express API (Node.js)!",
+    message: "Welcome to the Nemo Express API (Node.js)!",
     status: "healthy",
   });
 });

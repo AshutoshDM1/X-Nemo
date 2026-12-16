@@ -21,6 +21,13 @@
       "source": "pbakaus/impeccable",
       "sourceType": "github"
     },
+    "monorepo-essential-upgrades": {
+      "commit": "4ce091149da47ee4f6cdf0e239cd200b3109e795",
+      "computedHash": "7913ef3fe5141981fc32d9e43c0b86f27b7b9cab20e3d9be15dc3b00cba090ec",
+      "skillPath": ".agents/skills/monorepo-essential-upgrades/SKILL.md",
+      "source": "Elitedv/Morax",
+      "sourceType": "github"
+    },
     "morax": {
       "commit": "4ce091149da47ee4f6cdf0e239cd200b3109e795",
       "computedHash": "be8925c1b90e6266559dd33627831adc47c7a0e00f2bff4d49e2325a36f60028",

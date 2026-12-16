@@ -6,8 +6,8 @@ This document defines behavior rules, code conventions, and system architecture 
 - **Package Manager**: pnpm (workspaces)
 - **Backend Server**: express (node) in `apps/server`
 - **Frontend Web**: Next.js (App Router) in `apps/web`
-- **Database & ORM**: Drizzle ORM (postgresql - docker) in `packages/db`
-- **Authentication**: Better Auth with Drizzle adapter in `@packages/auth`
+- **Database & ORM**: Drizzle ORM (postgresql - docker) in `apps/server/src/db`
+- **Authentication**: Better Auth with Drizzle adapter in `apps/server/src/auth`
 - **Docker Infrastructure**: Compose services (PostgreSQL, Redis)
 - **Linter**: biome
 - **Formatter**: biome
@@ -16,11 +16,9 @@ This document defines behavior rules, code conventions, and system architecture 
 ```text
 nemo/
 ├── apps/
-│   ├── server/             # Backend API service
+│   ├── server/             # Backend API service (includes db & auth)
 │   └── web/                # Frontend application
 ├── packages/
-│   ├── db/                 # Drizzle ORM client, schemas & migrations
-│   ├── auth/               # Shared Better Auth server configuration (@packages/auth)
 │   └── typescript/         # Shared TypeScript configs (@packages/typescript)
 ├── docker/                 # docker-compose.yml configuration
 ├── scripts/                # Helper scripts (docker.sh, docker.js)
@@ -42,9 +40,9 @@ pnpm format             # Format codebase files
 ./scripts/docker.sh infra-down        # Stop Docker infrastructure services
 
 # Database (Drizzle ORM)
-pnpm --filter @packages/db db:push      # Push schema directly to database
-pnpm --filter @packages/db db:studio    # Launch visual Drizzle Studio GUI
-pnpm --filter @packages/db db:generate  # Generate migration SQL files
+pnpm --filter server db:push      # Push schema directly to database
+pnpm --filter server db:studio    # Launch visual Drizzle Studio GUI
+pnpm --filter server db:generate  # Generate migration SQL files
 ```
 
 ## Core Architecture & Conventions
@@ -61,16 +59,16 @@ pnpm --filter @packages/db db:generate  # Generate migration SQL files
      ```
    - **Server vs Client**: Never expose server secrets to client-side code (`NEXT_PUBLIC_` / `VITE_` only for public variables).
 2. **Database & Schema Rules**:
-   - All Drizzle schemas are defined in `packages/db/src/schema/`.
+   - All Drizzle schemas are defined in `apps/server/src/db/schema/`.
    - Export tables and inferred types (`User`, `NewUser`) from `schema/index.ts`.
-   - Run `pnpm --filter @packages/db db:push` during prototyping or `db:generate` for migration files.
+   - Run `pnpm --filter server db:push` during prototyping or `db:generate` for migration files.
 3. **Backend API Endpoints**:
    - Root welcome/health: `GET /`
    - Healthcheck: `GET /health`
    - User resource: `GET /api/v1/user`
 4. **TypeScript & Imports**:
    - Strict mode is enforced across all packages.
-   - Monorepo packages use workspace dependencies (e.g. `@packages/db: "workspace:*"`).
+   - Monorepo packages use workspace dependencies (e.g. `@packages/typescript: "workspace:*"`).
 
 ## Agent Behavioral Rules
 - **Preserve Monorepo Isolation**: Keep dependencies localized to their appropriate `apps/` or `packages/` workspace.

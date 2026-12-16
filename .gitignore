@@ -17,7 +17,8 @@ out/
 
 # AI Agent Skills & Tooling
 .agents/
-.agent/
+.claude/
+agent/
 
 # Logs
 npm-debug.log*

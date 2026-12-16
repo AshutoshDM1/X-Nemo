@@ -1,21 +1,19 @@
-import { config } from 'dotenv';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { config } from "dotenv";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const libDir = path.dirname(fileURLToPath(import.meta.url));
-const packageRoot = path.resolve(libDir, '../..');
-config({ path: path.join(packageRoot, '.env') });
+const packageRoot = path.resolve(libDir, "../..");
+config({ path: path.join(packageRoot, ".env") });
 
 const rawClientUrl = process.env.CLIENT_URL;
 if (!rawClientUrl) {
-  throw new Error('Missing required environment variable: CLIENT_URL');
+  throw new Error("Missing required environment variable: CLIENT_URL");
 }
 
 const betterAuthUrl = process.env.BETTER_AUTH_URL;
 if (!betterAuthUrl) {
-  throw new Error(
-    'Missing required environment variable: BETTER_AUTH_URL',
-  );
+  throw new Error("Missing required environment variable: BETTER_AUTH_URL");
 }
 
 /**
@@ -24,14 +22,14 @@ if (!betterAuthUrl) {
 function parseClientUrls(clientUrlInput: string): string[] {
   try {
     const trimmed = clientUrlInput.trim();
-    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
       const parsed = JSON.parse(trimmed);
       if (Array.isArray(parsed)) {
         return parsed.map((url) => String(url).trim()).filter(Boolean);
       }
     }
     return trimmed
-      .split(',')
+      .split(",")
       .map((url) => url.trim())
       .filter(Boolean);
   } catch {
@@ -47,4 +45,4 @@ const clientUrls = parseClientUrls(rawClientUrl);
 export const origins = Array.from(new Set([...clientUrls, betterAuthUrl]));
 export const trustedOrigins = origins;
 
-export const isProduction = process.env.NODE_ENV === 'production';
+export const isProduction = process.env.NODE_ENV === "production";

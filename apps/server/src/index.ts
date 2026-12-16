@@ -1,12 +1,12 @@
-import express from 'express';
-import { auth, trustedOrigins } from '@packages/auth';
-import { toNodeHandler } from 'better-auth/node';
-import cors from 'cors';
-import { db, users } from '@packages/db';
+import express from "express";
+import { auth, trustedOrigins } from "@packages/auth";
+import { toNodeHandler } from "better-auth/node";
+import cors from "cors";
+import { db, users } from "@packages/db";
 
 const app = express();
 if (!process.env.PORT) {
-  throw new Error('Missing required environment variable: PORT');
+  throw new Error("Missing required environment variable: PORT");
 }
 const port = Number(process.env.PORT);
 
@@ -18,28 +18,28 @@ app.use(
   }),
 );
 // Mount Better Auth endpoints (/api/auth/{*splat})
-app.all('/api/auth/{*splat}', toNodeHandler(auth));
+app.all("/api/auth/{*splat}", toNodeHandler(auth));
 
 app.use(express.json());
 
 // Root route
-app.get('/', (req, res) => {
+app.get("/", (req, res) => {
   res.json({
-    message: 'Welcome to the Morax Express API (Node.js)!',
-    status: 'healthy',
+    message: "Welcome to the Morax Express API (Node.js)!",
+    status: "healthy",
   });
 });
 
 // Health check route
-app.get('/health', (req, res) => {
+app.get("/health", (req, res) => {
   res.json({
-    status: 'ok',
+    status: "ok",
     timestamp: new Date().toISOString(),
   });
 });
 
 // Example endpoint querying shared database package (Drizzle ORM)
-app.get('/api/v1/user', async (req, res) => {
+app.get("/api/v1/user", async (req, res) => {
   try {
     const allUsers = await db.select().from(users);
     res.json({ users: allUsers });

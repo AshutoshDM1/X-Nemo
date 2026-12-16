@@ -1,21 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { betterAuth } from 'better-auth';
-import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { db, user, session, account, verification } from '@packages/db';
-import { isProduction, origins } from './origins.js';
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { db, user, session, account, verification } from "@packages/db";
+import { isProduction, origins } from "./origins.js";
 
 const betterAuthSecret = process.env.BETTER_AUTH_SECRET;
 if (!betterAuthSecret) {
-  throw new Error(
-    'Missing required environment variable: BETTER_AUTH_SECRET',
-  );
+  throw new Error("Missing required environment variable: BETTER_AUTH_SECRET");
 }
 
 const betterAuthUrl = process.env.BETTER_AUTH_URL;
 if (!betterAuthUrl) {
-  throw new Error(
-    'Missing required environment variable: BETTER_AUTH_URL',
-  );
+  throw new Error("Missing required environment variable: BETTER_AUTH_URL");
 }
 
 const cookieDomain = process.env.COOKIE_DOMAIN;
@@ -40,7 +36,7 @@ export const auth = betterAuth({
     },
   },
   database: drizzleAdapter(db, {
-    provider: 'pg',
+    provider: "pg",
     schema: {
       user,
       session,
@@ -62,9 +58,9 @@ export const auth = betterAuth({
       }
     : {}),
   onError: (error: any) => {
-    console.error('Better Auth Error:', error.message);
+    console.error("Better Auth Error:", error.message);
     return {
-      status: 'error',
+      status: "error",
       message: error.message,
       redirect: origins[0],
     };

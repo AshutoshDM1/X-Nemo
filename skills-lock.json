@@ -1,10 +1,31 @@
 {
   "skills": {
+    "animate-ui": {
+      "commit": "6659948381592860f8ae780e4cc009b0df6424f2",
+      "computedHash": "0a5d17ea7209dd83426eb09cbac0b4b3d2e82395a2eb2d5b30564193066d006e",
+      "skillPath": "skills/animate-ui/SKILL.md",
+      "source": "imskyleen/animate-ui",
+      "sourceType": "github"
+    },
+    "anti-slop-ui": {
+      "commit": "828a28b1a0ad8d799dd39282bfa3c1013880944d",
+      "computedHash": "37117c10db6dc030551269cc778cc99e77aa049147a5ab26c69f0c8bfbecdbe0",
+      "skillPath": "skills/anti-slop-ui/SKILL.md",
+      "source": "Surajmaurya1/anti-slop-ui",
+      "sourceType": "github"
+    },
     "impeccable": {
       "commit": "637e3adaa1adc72a38bbb80c82e1f200f239ceec",
       "computedHash": "b8aa2b17eacffd2d44122e1fe104c456d1998e3a8272a8ad33329980e9b2113a",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
       "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "morax": {
+      "commit": "4ce091149da47ee4f6cdf0e239cd200b3109e795",
+      "computedHash": "be8925c1b90e6266559dd33627831adc47c7a0e00f2bff4d49e2325a36f60028",
+      "skillPath": ".agents/skills/morax/SKILL.md",
+      "source": "Elitedv/Morax",
       "sourceType": "github"
     }
   },

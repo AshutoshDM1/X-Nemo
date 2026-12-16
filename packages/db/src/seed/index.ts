@@ -1,1 +1,1 @@
-export { seed } from './seed.js';
+export { seed } from "./seed.js";

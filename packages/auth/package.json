@@ -1,0 +1,39 @@
+{
+  "name": "@packages/auth",
+  "version": "1.0.0",
+  "description": "Shared Better Auth server configurations",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./lib/auth": {
+      "types": "./src/lib/auth.ts",
+      "default": "./src/lib/auth.ts"
+    },
+    "./lib/origins": {
+      "types": "./src/lib/origins.ts",
+      "default": "./src/lib/origins.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "check": "tsc --noEmit",
+    "lint": "biome lint .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@packages/db": "workspace:*",
+    "better-auth": "^1.1.21",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@packages/typescript": "workspace:*",
+    "tsdown": "^0.23.10",
+    "typescript": "^5.7.3"
+  }
+}

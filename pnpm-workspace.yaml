@@ -1,0 +1,39 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Allow build scripts for essential tooling and native binaries (pnpm v11+)
+allowBuilds:
+  esbuild: true
+  '@biomejs/biome': true
+  oxlint: true
+  lefthook: true
+  sharp: true
+  husky: true
+  '@tailwindcss/oxide': true
+  '@prisma/client': true
+  prisma: true
+
+# Legacy allowlist for pnpm v10 and below
+minimumReleaseAgeExclude:
+  - '@next/env@16.5.2'
+  - '@next/swc-darwin-arm64@16.5.2'
+  - '@next/swc-darwin-x64@16.5.2'
+  - '@next/swc-linux-arm64-gnu@16.5.2'
+  - '@next/swc-linux-arm64-musl@16.5.2'
+  - '@next/swc-linux-x64-gnu@16.5.2'
+  - '@next/swc-linux-x64-musl@16.5.2'
+  - '@next/swc-win32-arm64-msvc@16.5.2'
+  - '@next/swc-win32-x64-msvc@16.5.2'
+  - next@16.5.2
+
+onlyBuiltDependencies:
+  - esbuild
+  - '@biomejs/biome'
+  - oxlint
+  - lefthook
+  - sharp
+  - husky
+  - '@tailwindcss/oxide'
+  - '@prisma/client'
+  - prisma

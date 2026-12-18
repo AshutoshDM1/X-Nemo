@@ -1,0 +1,22 @@
+import { requireEnv } from "../config/env.js";
+
+/**
+ * Single default language model used across the server via Vercel AI Gateway.
+ */
+export const DEFAULT_AI_MODEL_ID = "openai/gpt-4.1-mini" as const;
+
+export const AI_PROVIDER_NAME = "vercel-ai-gateway" as const;
+
+/**
+ * Returns the Vercel AI Gateway API key, throwing explicitly if not configured.
+ */
+export function getAiGatewayApiKey(): string {
+  return requireEnv("AI_GATEWAY_API_KEY");
+}
+
+/**
+ * Reports whether an AI Gateway API key is currently present in the environment.
+ */
+export function isAiGatewayConfigured(): boolean {
+  return Boolean(process.env.AI_GATEWAY_API_KEY?.trim());
+}

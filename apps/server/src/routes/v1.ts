@@ -1,0 +1,8 @@
+import { Router } from "express";
+import { aiRouter } from "../modules/ai/ai.routes.js";
+import { userRouter } from "../modules/user/user.routes.js";
+
+export const v1Router = Router();
+
+v1Router.use("/user", userRouter);
+v1Router.use("/ai", aiRouter);

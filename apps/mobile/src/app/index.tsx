@@ -1,98 +1,60 @@
-import * as Device from "expo-device";
-import { Platform, StyleSheet } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Text, View } from "react-native";
+import { AuthButton } from "@/components/auth/auth-button";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { BrandLockup } from "@/components/auth/brand-lockup";
+import { AppleIcon, GoogleIcon } from "@/components/auth/social-icons";
 
-import { AnimatedIcon } from "@/components/animated-icon";
-import { HintRow } from "@/components/hint-row";
-import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import { WebBadge } from "@/components/web-badge";
-import { BottomTabInset, MaxContentWidth, Spacing } from "@/constants/theme";
+export default function AuthWelcomeScreen() {
+  const router = useRouter();
+  const [notice, setNotice] = useState<string | null>(null);
 
-function getDevMenuHint() {
-  if (Platform.OS === "web") {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === "android" ? "cmd+m (or ctrl+m)" : "cmd+d";
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <AuthShell>
+      <View className="flex-1 justify-between">
+        <View className="flex-1 items-center justify-center">
+          <BrandLockup size="lg" />
+        </View>
+
+        <View className="gap-3 pb-2">
+          {notice ? (
+            <Text className="pb-1 text-center text-[13px] text-[#8E8E93]">{notice}</Text>
+          ) : null}
+
+          <AuthButton
+            label="Continue with Apple"
+            variant="primary"
+            icon={<AppleIcon size={18} color="#0A0A0B" />}
+            onPress={() => setNotice("Apple Sign-In will connect once auth is wired.")}
+          />
+
+          <AuthButton
+            label="Continue with Google"
+            variant="secondary"
+            icon={<GoogleIcon size={18} />}
+            onPress={() => setNotice("Google Sign-In will connect once auth is wired.")}
+          />
+
+          <AuthButton
+            label="Sign up"
+            variant="secondary"
+            onPress={() => {
+              setNotice(null);
+              router.push("/signup");
+            }}
+          />
+
+          <AuthButton
+            label="Log in"
+            variant="secondary"
+            onPress={() => {
+              setNotice(null);
+              router.push("/login");
+            }}
+          />
+        </View>
+      </View>
+    </AuthShell>
   );
 }
-
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === "web" && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    flexDirection: "row",
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: "center",
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: "center",
-    justifyContent: "center",
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: "center",
-  },
-  code: {
-    textTransform: "uppercase",
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: "stretch",
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});

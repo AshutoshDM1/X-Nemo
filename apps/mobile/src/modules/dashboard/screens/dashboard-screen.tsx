@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Spinner } from "heroui-native";
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
@@ -17,6 +17,7 @@ import { useNemoChat } from "../hooks/use-nemo-chat";
 
 export function DashboardScreen() {
   const router = useRouter();
+  const { prompt: initialPrompt } = useLocalSearchParams<{ prompt?: string }>();
   const { user } = useAuth();
   const {
     messages,
@@ -34,7 +35,13 @@ export function DashboardScreen() {
     removeConversation,
   } = useNemoChat(Boolean(user));
 
-  const [input, setInput] = useState("");
+  const [draftInput, setDraftInput] = useState<string | null>(null);
+  const input =
+    draftInput !== null
+      ? draftInput
+      : typeof initialPrompt === "string"
+        ? initialPrompt.trim()
+        : "";
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -65,7 +72,7 @@ export function DashboardScreen() {
     if (!content || isStreaming) return;
 
     if (!textToSend) {
-      setInput("");
+      setDraftInput("");
     }
     setStatusNotice(null);
     void sendMessage(content);
@@ -73,7 +80,7 @@ export function DashboardScreen() {
 
   const handleNewChat = () => {
     resetChat();
-    setInput("");
+    setDraftInput("");
     setStatusNotice(null);
   };
 
@@ -164,7 +171,7 @@ export function DashboardScreen() {
 
         <ChatComposer
           value={input}
-          onChangeText={setInput}
+          onChangeText={setDraftInput}
           onSend={() => handleSend()}
           onStop={stopStreaming}
           isStreaming={isStreaming}

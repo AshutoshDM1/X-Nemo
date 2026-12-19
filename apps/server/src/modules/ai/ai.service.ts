@@ -14,6 +14,7 @@ import { z } from "zod";
 import {
   AI_PROVIDER_NAME,
   aiTools,
+  createFinanceTools,
   DEFAULT_AI_MODEL_ID,
   getDefaultModel,
   isAiGatewayConfigured,
@@ -21,6 +22,7 @@ import {
 } from "../../ai/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import { appendConversationMessage } from "../conversations/conversations.service.js";
+import { getFinanceSummary, getOrCreateFinancialProfile } from "../finance/finance.service.js";
 import type { AiTextRequestInput } from "./ai.schema.js";
 
 const modelMessagesArraySchema = z.array(modelMessageSchema).min(1);
@@ -78,16 +80,55 @@ function extractLatestUserText(promptTarget: PromptTarget): string | null {
   return textParts.join("\n") || null;
 }
 
-async function buildGenerationOptions(input: AiTextRequestInput) {
+async function buildUserFinancialContext(userId: string): Promise<string> {
+  try {
+    const [profile, summary] = await Promise.all([
+      getOrCreateFinancialProfile(userId),
+      getFinanceSummary(userId),
+    ]);
+
+    const topCats = summary.expenseBreakdown
+      .slice(0, 4)
+      .map((c) => `${c.category}: ${summary.currency} ${c.amount} (${c.percentage}%)`)
+      .join(", ");
+
+    const goalsSummary =
+      summary.savingsGoals.length > 0
+        ? summary.savingsGoals
+            .map((g) => `${g.title} (${g.currentAmount}/${g.targetAmount})`)
+            .join(", ")
+        : "None set";
+
+    return [
+      "",
+      "USER FINANCIAL SNAPSHOT (grounded database data — never invent figures outside this or tool results):",
+      `- Month: ${summary.month} | Currency: ${summary.currency} | Data Mode: ${summary.dataMode}`,
+      `- Monthly Income: ${summary.totalMonthlyIncome} | Monthly Expenses: ${summary.totalMonthlyExpenses} | Available Balance: ${summary.availableBalance}`,
+      `- Current Savings: ${summary.currentSavings} | Existing Debt: ${summary.existingDebt} | Monthly Debt Repayment: ${summary.monthlyDebtRepayment}`,
+      `- Top Expense Categories: ${topCats || "None recorded"}`,
+      `- Financial Goals: ${profile.financialGoals.join(", ") || "Not specified"}`,
+      `- Active Savings Targets: ${goalsSummary}`,
+      `- Challenges: ${profile.financialChallenges.join(", ") || "Not specified"}`,
+      "Use `getFinancialSummary`, `getTransactions`, `getBudgetStatus`, and `getSavingsGoals` tools whenever detailed breakdowns or recent transactions are needed.",
+    ].join("\n");
+  } catch (err) {
+    console.error("Failed to build user financial context:", err);
+    return "";
+  }
+}
+
+async function buildGenerationOptions(input: AiTextRequestInput, userId?: string) {
   const model = getDefaultModel();
   const promptTarget = await resolvePromptTarget(input);
+  const financialContext = userId ? await buildUserFinancialContext(userId) : "";
+  const tools = userId ? { ...aiTools, ...createFinanceTools(userId) } : aiTools;
 
   return {
     model,
     ...promptTarget,
-    tools: aiTools,
+    tools,
     stopWhen: stepCountIs(5),
-    instructions: input.instructions ?? DEFAULT_NEMO_INSTRUCTIONS,
+    instructions: `${input.instructions ?? DEFAULT_NEMO_INSTRUCTIONS}${financialContext}`,
     ...(input.maxOutputTokens !== undefined ? { maxOutputTokens: input.maxOutputTokens } : {}),
     ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
   };
@@ -103,8 +144,8 @@ export function getAiStatus() {
   };
 }
 
-export async function generateAiText(input: AiTextRequestInput) {
-  const options = await buildGenerationOptions(input);
+export async function generateAiText(input: AiTextRequestInput, userId?: string) {
+  const options = await buildGenerationOptions(input, userId);
   const result = await generateText(options);
 
   return {
@@ -120,7 +161,7 @@ export async function streamAiChat(
   response: Response,
   userId?: string,
 ): Promise<void> {
-  const options = await buildGenerationOptions(input);
+  const options = await buildGenerationOptions(input, userId);
 
   if (input.conversationId) {
     if (!userId) {

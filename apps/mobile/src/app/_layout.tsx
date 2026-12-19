@@ -1,6 +1,7 @@
 import "../global.css";
 
 import { useFonts } from "expo-font";
+import * as Notifications from "expo-notifications";
 import {
   DarkTheme,
   DefaultTheme,
@@ -43,6 +44,16 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
   const topSegment = segments[0];
   const isAuthRoute = !topSegment || AUTH_ROUTES.has(topSegment);
   const isOnboardingRoute = topSegment === "onboarding";
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const targetRoute = response.notification.request.content.data?.route;
+      if (typeof targetRoute === "string" && targetRoute.startsWith("/")) {
+        router.push(targetRoute as Href);
+      }
+    });
+    return () => subscription.remove();
+  }, [router]);
 
   useEffect(() => {
     if (!user) {
@@ -104,10 +115,10 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   useFonts({
-    SpaceGrotesk_400Regular: require("@/assets/fonts/SpaceGrotesk_400Regular.ttf"),
-    SpaceGrotesk_500Medium: require("@/assets/fonts/SpaceGrotesk_500Medium.ttf"),
-    SpaceGrotesk_600SemiBold: require("@/assets/fonts/SpaceGrotesk_600SemiBold.ttf"),
-    SpaceGrotesk_700Bold: require("@/assets/fonts/SpaceGrotesk_700Bold.ttf"),
+    PlusJakartaSans_400Regular: require("@/assets/fonts/PlusJakartaSans_400Regular.ttf"),
+    PlusJakartaSans_500Medium: require("@/assets/fonts/PlusJakartaSans_500Medium.ttf"),
+    PlusJakartaSans_600SemiBold: require("@/assets/fonts/PlusJakartaSans_600SemiBold.ttf"),
+    PlusJakartaSans_700Bold: require("@/assets/fonts/PlusJakartaSans_700Bold.ttf"),
   });
 
   return (

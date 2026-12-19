@@ -95,3 +95,11 @@ export async function appendConversationMessage(params: {
 
   return inserted;
 }
+
+export async function clearUserConversations(userId: string): Promise<number> {
+  const deleted = await db
+    .delete(conversations)
+    .where(eq(conversations.userId, userId))
+    .returning({ id: conversations.id });
+  return deleted.length;
+}

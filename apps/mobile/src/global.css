@@ -5,15 +5,15 @@
 @source "../node_modules/heroui-native/lib";
 
 @theme {
-  --font-sans: "SpaceGrotesk_400Regular";
-  --font-display: "SpaceGrotesk_700Bold";
+  --font-sans: "PlusJakartaSans_400Regular";
+  --font-display: "PlusJakartaSans_700Bold";
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
 }
 
 :root {
-  --font-sans: "SpaceGrotesk_400Regular";
-  --font-display: "SpaceGrotesk_700Bold";
+  --font-sans: "PlusJakartaSans_400Regular";
+  --font-display: "PlusJakartaSans_700Bold";
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
   --font-rounded: "SF Pro Rounded", "Hiragino Maru Gothic ProN", Meiryo, "MS PGothic", sans-serif;
@@ -23,17 +23,17 @@
 @layer utilities {
   .font-medium {
     /* biome-ignore lint/a11y/useGenericFontNames: React Native requires a single fontFamily string */
-    font-family: "SpaceGrotesk_500Medium";
+    font-family: "PlusJakartaSans_500Medium";
     font-weight: 500;
   }
   .font-semibold {
     /* biome-ignore lint/a11y/useGenericFontNames: React Native requires a single fontFamily string */
-    font-family: "SpaceGrotesk_600SemiBold";
+    font-family: "PlusJakartaSans_600SemiBold";
     font-weight: 600;
   }
   .font-bold {
     /* biome-ignore lint/a11y/useGenericFontNames: React Native requires a single fontFamily string */
-    font-family: "SpaceGrotesk_700Bold";
+    font-family: "PlusJakartaSans_700Bold";
     font-weight: 700;
   }
 }

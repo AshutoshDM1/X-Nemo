@@ -22,6 +22,7 @@
     "@packages/typescript": "workspace:*",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "1.0.0-rc.6",
@@ -38,7 +39,9 @@
     "dotenv": "^18.0.10",
     "drizzle-orm": "1.0.0-rc.6",
     "express": "^5.3.0",
+    "multer": "^2.5.0",
     "pg": "^8.23.1",
+    "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   }
 }

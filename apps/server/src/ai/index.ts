@@ -7,4 +7,4 @@ export {
   isAiGatewayConfigured,
   isTavilyConfigured,
 } from "./config.js";
-export { aiTools, scrapeUrlTool, webSearchTool } from "./tools/index.js";
+export { aiTools, createFinanceTools, scrapeUrlTool, webSearchTool } from "./tools/index.js";

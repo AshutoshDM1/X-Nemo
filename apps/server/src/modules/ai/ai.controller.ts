@@ -11,14 +11,13 @@ export function getAiHealth(_req: Request, res: Response): void {
 
 export async function generateTextHandler(req: Request, res: Response): Promise<void> {
   const input = getValidatedBody<AiTextRequestInput>(req);
-  const result = await generateAiText(input);
+  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+  const result = await generateAiText(input, session?.user.id);
   res.json(result);
 }
 
 export async function streamChatHandler(req: Request, res: Response): Promise<void> {
   const input = getValidatedBody<AiTextRequestInput>(req);
-  const session = input.conversationId
-    ? await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
-    : null;
+  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
   await streamAiChat(input, res, session?.user.id);
 }

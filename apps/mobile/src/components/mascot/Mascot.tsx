@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform, Vibration } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -73,6 +74,9 @@ export function Mascot({
 
   const handleTapReaction = useCallback(() => {
     touchStore();
+    if (Platform.OS !== "web") {
+      Vibration.vibrate(10);
+    }
     tapBounce.value = withSequence(
       withTiming(0.92, { duration: 75 }),
       withSpring(1.08, { damping: 10, stiffness: 240 }),

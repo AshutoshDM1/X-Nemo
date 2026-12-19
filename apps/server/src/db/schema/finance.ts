@@ -120,3 +120,24 @@ export type Budget = typeof budgets.$inferSelect;
 export type NewBudget = typeof budgets.$inferInsert;
 export type SavingsGoal = typeof savingsGoals.$inferSelect;
 export type NewSavingsGoal = typeof savingsGoals.$inferInsert;
+
+export const userPreferences = pgTable("user_preferences", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: "cascade" }),
+  notificationsEnabled: boolean("notifications_enabled").notNull().default(true),
+  budgetReminders: boolean("budget_reminders").notNull().default(true),
+  goalReminders: boolean("goal_reminders").notNull().default(true),
+  spendingAlerts: boolean("spending_alerts").notNull().default(true),
+  monthlySummary: boolean("monthly_summary").notNull().default(true),
+  aiTipsEnabled: boolean("ai_tips_enabled").notNull().default(true),
+  currency: text("currency").notNull().default("USD"),
+  expoPushToken: text("expo_push_token"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type UserPreference = typeof userPreferences.$inferSelect;
+export type NewUserPreference = typeof userPreferences.$inferInsert;

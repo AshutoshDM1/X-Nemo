@@ -9,6 +9,14 @@ function formatToolLabel(toolName: string): string {
       return "Web Search";
     case "scrapeUrl":
       return "Page Scrape";
+    case "getFinancialSummary":
+      return "Financial Summary";
+    case "getTransactions":
+      return "Transactions Lookup";
+    case "getBudgetStatus":
+      return "Budget Check";
+    case "getSavingsGoals":
+      return "Savings Goals";
     default:
       return toolName;
   }

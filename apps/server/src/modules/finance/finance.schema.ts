@@ -51,3 +51,66 @@ export const updateProfileSchema = financialProfileFieldsSchema.extend({
 export type UpdateOnboardingInput = z.infer<typeof updateOnboardingSchema>;
 export type CompleteOnboardingInput = z.infer<typeof completeOnboardingSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const uuidParamSchema = z.object({
+  id: z.string().uuid(),
+});
+
+export const summaryQuerySchema = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/, "Month must be in YYYY-MM format")
+    .optional(),
+});
+
+export const transactionsQuerySchema = z.object({
+  type: z.enum(["all", "income", "expense"]).optional().default("all"),
+  category: z.string().trim().max(60).optional(),
+  period: z.enum(["this_month", "last_month", "all"]).optional().default("this_month"),
+});
+
+export const createIncomeSchema = z.object({
+  source: z.string().trim().min(1).max(100),
+  amount: z.number().positive(),
+  frequency: z.enum(["monthly", "biweekly", "weekly", "annual", "one-time"]).default("monthly"),
+});
+
+export const updateIncomeSchema = createIncomeSchema.partial();
+
+export const createTransactionSchema = z.object({
+  type: z.enum(["income", "expense"]),
+  amount: z.number().positive(),
+  category: z.string().trim().min(1).max(60),
+  description: z.string().trim().min(1).max(200),
+  date: z.string().optional(),
+});
+
+export const updateTransactionSchema = createTransactionSchema.partial();
+
+export const upsertBudgetSchema = z.object({
+  category: z.string().trim().min(1).max(60),
+  monthlyLimit: z.number().positive(),
+});
+
+export const createGoalSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  targetAmount: z.number().positive(),
+  currentAmount: z.number().min(0).optional().default(0),
+  targetDate: z.string().nullable().optional(),
+});
+
+export const updateGoalSchema = createGoalSchema.partial();
+
+export const contributeGoalSchema = z.object({
+  amount: z.number().positive(),
+});
+
+export type CreateIncomeInput = z.infer<typeof createIncomeSchema>;
+export type UpdateIncomeInput = z.infer<typeof updateIncomeSchema>;
+export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
+export type UpdateTransactionInput = z.infer<typeof updateTransactionSchema>;
+export type UpsertBudgetInput = z.infer<typeof upsertBudgetSchema>;
+export type CreateGoalInput = z.infer<typeof createGoalSchema>;
+export type UpdateGoalInput = z.infer<typeof updateGoalSchema>;
+export type ContributeGoalInput = z.infer<typeof contributeGoalSchema>;
+export type TransactionsQueryInput = z.infer<typeof transactionsQuerySchema>;

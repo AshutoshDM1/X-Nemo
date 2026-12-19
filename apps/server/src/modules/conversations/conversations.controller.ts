@@ -3,6 +3,7 @@ import { getAuthSession } from "../../middleware/require-auth.js";
 import { getValidatedBody } from "../../middleware/validate.js";
 import { type CreateConversationInput, conversationIdParamSchema } from "./conversations.schema.js";
 import {
+  clearUserConversations,
   createUserConversation,
   deleteUserConversation,
   getUserConversationWithMessages,
@@ -34,4 +35,10 @@ export async function deleteConversationHandler(req: Request, res: Response): Pr
   const { id } = conversationIdParamSchema.parse(req.params);
   const deleted = await deleteUserConversation(user.id, id);
   res.json({ deleted: true, id: deleted.id });
+}
+
+export async function clearConversationsHandler(req: Request, res: Response): Promise<void> {
+  const { user } = getAuthSession(req);
+  const deletedCount = await clearUserConversations(user.id);
+  res.json({ cleared: true, deletedCount });
 }

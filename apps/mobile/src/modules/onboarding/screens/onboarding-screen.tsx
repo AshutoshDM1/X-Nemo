@@ -1,9 +1,9 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Card, Chip, Input, Separator, Spinner } from "heroui-native";
 import { useEffect, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Plus, Trash } from "reicon-react-native";
+import { FileText, Plus, Trash9 } from "reicon-react-native";
 import { Mascot, type MascotState } from "@/components/mascot";
 import { useAuth } from "@/modules/auth";
 import type {
@@ -549,7 +549,7 @@ function OnboardingForm({
                           setAdditionalSources((prev) => prev.filter((_, i) => i !== idx))
                         }
                       >
-                        <Trash size={16} color="#EF4444" />
+                        <Trash9 size={16} color="#EF4444" />
                       </Pressable>
                     </View>
                   ))}
@@ -760,6 +760,34 @@ function OnboardingForm({
                       );
                     })}
                   </View>
+                </View>
+
+                <Separator className="bg-[#F1F5F9]" />
+
+                <View className="gap-2.5 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5">
+                  <View className="flex-row items-center gap-2.5">
+                    <View className="h-9 w-9 items-center justify-center rounded-full bg-white">
+                      <FileText size={18} color="#0047FF" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="font-sans text-[13px] font-bold text-[#111827]">
+                        Optional: Import Bank Statement
+                      </Text>
+                      <Text className="font-sans text-[11px] text-[#4B5563]">
+                        Upload a PDF statement so Nemo can extract your real transactions.
+                      </Text>
+                    </View>
+                  </View>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onPress={() => router.push("/onboarding/statement" as Href)}
+                    className="h-9 rounded-full border-[#BFDBFE] bg-white"
+                  >
+                    <Button.Label className="font-sans text-[12px] font-semibold text-[#0047FF]">
+                      Upload PDF Statement
+                    </Button.Label>
+                  </Button>
                 </View>
               </Card.Body>
             </Card>

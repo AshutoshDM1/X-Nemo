@@ -4,6 +4,7 @@ import { useFonts } from "expo-font";
 import {
   DarkTheme,
   DefaultTheme,
+  type Href,
   Stack,
   ThemeProvider,
   useRootNavigationState,
@@ -18,6 +19,7 @@ import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider, useAuth } from "@/modules/auth";
+import { useOnboardingStore } from "@/modules/onboarding";
 
 SplashScreen.preventAutoHideAsync();
 WebBrowser.maybeCompleteAuthSession();
@@ -30,21 +32,60 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
   const router = useRouter();
   const navigationState = useRootNavigationState();
 
+  const {
+    profile,
+    hasLoaded,
+    isLoading: isProfileLoading,
+    loadProfile,
+    reset,
+  } = useOnboardingStore();
+
   const topSegment = segments[0];
   const isAuthRoute = !topSegment || AUTH_ROUTES.has(topSegment);
+  const isOnboardingRoute = topSegment === "onboarding";
+
+  useEffect(() => {
+    if (!user) {
+      reset();
+      return;
+    }
+    if (!hasLoaded && !isProfileLoading) {
+      void loadProfile();
+    }
+  }, [hasLoaded, isProfileLoading, loadProfile, reset, user]);
 
   useEffect(() => {
     if (isLoading || !navigationState?.key) {
       return;
     }
 
-    if (user && isAuthRoute) {
-      router.replace("/dashboard");
-      return;
+    if (user) {
+      if (!hasLoaded) {
+        return;
+      }
+
+      if (profile && !profile.onboardingCompleted) {
+        if (!isOnboardingRoute) {
+          router.replace("/onboarding" as Href);
+          return;
+        }
+      } else if (isAuthRoute) {
+        router.replace("/dashboard");
+        return;
+      }
     }
 
     SplashScreen.hideAsync().catch(() => {});
-  }, [isAuthRoute, isLoading, navigationState?.key, router, user]);
+  }, [
+    hasLoaded,
+    isAuthRoute,
+    isLoading,
+    isOnboardingRoute,
+    navigationState?.key,
+    profile,
+    router,
+    user,
+  ]);
 
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>

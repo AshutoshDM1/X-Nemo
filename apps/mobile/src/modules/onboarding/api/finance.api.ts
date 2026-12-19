@@ -1,0 +1,68 @@
+import { apiJson } from "@/lib/api-client";
+
+export type AdditionalIncomeSource = {
+  source: string;
+  amount: number;
+};
+
+export type ExpenseCategoryKey =
+  | "housing"
+  | "groceries"
+  | "transportation"
+  | "utilities"
+  | "shopping"
+  | "entertainment"
+  | "subscriptions"
+  | "healthcare"
+  | "other";
+
+export type MonthlyExpensesMap = Partial<Record<ExpenseCategoryKey, number>>;
+
+export type FinancialProfile = {
+  id: string;
+  userId: string;
+  ageRange: string | null;
+  employmentStatus: string | null;
+  occupation: string | null;
+  currency: string;
+  monthlyIncome: number;
+  primaryIncomeSource: string | null;
+  additionalIncomeSources: AdditionalIncomeSource[];
+  payFrequency: string;
+  monthlyExpenses: MonthlyExpensesMap;
+  currentSavings: number;
+  existingDebt: number;
+  monthlyDebtRepayment: number;
+  otherCommitments: number;
+  financialGoals: string[];
+  financialChallenges: string[];
+  onboardingStep: number;
+  onboardingCompleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OnboardingPayload = Partial<
+  Omit<FinancialProfile, "id" | "userId" | "createdAt" | "updatedAt" | "onboardingCompleted">
+>;
+
+export async function getFinancialProfile(): Promise<FinancialProfile> {
+  const data = await apiJson<{ profile: FinancialProfile }>("/api/v1/finance/profile");
+  return data.profile;
+}
+
+export async function saveOnboardingStep(payload: OnboardingPayload): Promise<FinancialProfile> {
+  const data = await apiJson<{ profile: FinancialProfile }>("/api/v1/finance/onboarding", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  return data.profile;
+}
+
+export async function completeOnboarding(payload: OnboardingPayload): Promise<FinancialProfile> {
+  const data = await apiJson<{ profile: FinancialProfile }>("/api/v1/finance/onboarding/complete", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return data.profile;
+}

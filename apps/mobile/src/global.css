@@ -5,19 +5,35 @@
 @source "../node_modules/heroui-native/lib";
 
 @theme {
-  --font-sans: "Inter_400Regular", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Inter_700Bold", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "SpaceGrotesk_400Regular";
+  --font-display: "SpaceGrotesk_700Bold";
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
 }
 
 :root {
-  --font-sans: "Inter_400Regular", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display:
-    "Inter_700Bold", "Inter", ui-sans-serif, system-ui, sans-serif, Apple Color Emoji,
-    Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji;
+  --font-sans: "SpaceGrotesk_400Regular";
+  --font-display: "SpaceGrotesk_700Bold";
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
   --font-rounded: "SF Pro Rounded", "Hiragino Maru Gothic ProN", Meiryo, "MS PGothic", sans-serif;
   --font-serif: Georgia, "Times New Roman", serif;
+}
+
+@layer utilities {
+  .font-medium {
+    /* biome-ignore lint/a11y/useGenericFontNames: React Native requires a single fontFamily string */
+    font-family: "SpaceGrotesk_500Medium";
+    font-weight: 500;
+  }
+  .font-semibold {
+    /* biome-ignore lint/a11y/useGenericFontNames: React Native requires a single fontFamily string */
+    font-family: "SpaceGrotesk_600SemiBold";
+    font-weight: 600;
+  }
+  .font-bold {
+    /* biome-ignore lint/a11y/useGenericFontNames: React Native requires a single fontFamily string */
+    font-family: "SpaceGrotesk_700Bold";
+    font-weight: 700;
+  }
 }

@@ -10,6 +10,7 @@ export const aiTextRequestSchema = z
   .object({
     prompt: z.string().trim().min(1, "Prompt must not be empty").optional(),
     messages: z.array(z.unknown()).min(1, "Messages must not be empty").optional(),
+    conversationId: z.string().uuid("Invalid conversation ID").optional(),
     instructions: z.string().trim().min(1).optional(),
     maxOutputTokens: z.number().int().positive().max(16384).optional(),
     temperature: z.number().min(0).max(2).optional(),

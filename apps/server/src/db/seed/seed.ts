@@ -1,5 +1,6 @@
-import { pool, db } from "../client.js";
-import { users } from "../schema/index.js";
+import { randomUUID } from "node:crypto";
+import { db, pool } from "../client.js";
+import { user } from "../schema/index.js";
 
 /**
  * Starter database seeder
@@ -10,10 +11,12 @@ export async function seed() {
   try {
     console.log("👥 [Seed] Seeding sample user...");
     await db
-      .insert(users)
+      .insert(user)
       .values({
+        id: randomUUID(),
         name: "Demo User",
         email: "demo@example.com",
+        emailVerified: false,
       })
       .onConflictDoNothing();
 

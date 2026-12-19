@@ -20,3 +20,17 @@ export function getAiGatewayApiKey(): string {
 export function isAiGatewayConfigured(): boolean {
   return Boolean(process.env.AI_GATEWAY_API_KEY?.trim());
 }
+
+/**
+ * Returns the Tavily API key, throwing explicitly if not configured.
+ */
+export function getTavilyApiKey(): string {
+  return requireEnv("TAVILY_API_KEY");
+}
+
+/**
+ * Reports whether a Tavily API key is currently present in the environment.
+ */
+export function isTavilyConfigured(): boolean {
+  return Boolean(process.env.TAVILY_API_KEY?.trim());
+}

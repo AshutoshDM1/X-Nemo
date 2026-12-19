@@ -1,5 +1,5 @@
-import { db, users } from "../../db/index.js";
+import { db, user } from "../../db/index.js";
 
 export async function listUsers() {
-  return db.select().from(users);
+  return db.select().from(user);
 }

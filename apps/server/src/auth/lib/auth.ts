@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { bearer } from "better-auth/plugins";
 import { account, db, session, user, verification } from "../../db/index.js";
 import { isProduction, origins } from "./origins.js";
 
@@ -23,11 +23,8 @@ const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
 export const auth = betterAuth({
   secret: betterAuthSecret,
   baseURL: betterAuthUrl,
-  trustedOrigins: [...origins, "nemo://"],
-  plugins: [bearer()],
-  account: {
-    skipStateCookieCheck: true,
-  },
+  trustedOrigins: [...origins, "nemo://", "nemo://**", "exp://", "exp://**"],
+  plugins: [expo()],
   advanced: {
     useSecureCookies: isProduction || isHttps,
     ...(isHttps

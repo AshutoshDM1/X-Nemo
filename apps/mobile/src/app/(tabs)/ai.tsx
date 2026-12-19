@@ -1,5 +1,5 @@
 import { DashboardScreen } from "@/modules/dashboard";
 
-export default function DashboardRoute() {
+export default function AiTabRoute() {
   return <DashboardScreen />;
 }

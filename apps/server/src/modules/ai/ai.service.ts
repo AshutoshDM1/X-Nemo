@@ -5,6 +5,7 @@ import {
   modelMessageSchema,
   pipeUIMessageStreamToResponse,
   safeValidateUIMessages,
+  stepCountIs,
   streamText,
   toUIMessageStream,
 } from "ai";
@@ -12,14 +13,20 @@ import type { Response } from "express";
 import { z } from "zod";
 import {
   AI_PROVIDER_NAME,
+  aiTools,
   DEFAULT_AI_MODEL_ID,
   getDefaultModel,
   isAiGatewayConfigured,
+  isTavilyConfigured,
 } from "../../ai/index.js";
 import { AppError } from "../../middleware/error-handler.js";
+import { appendConversationMessage } from "../conversations/conversations.service.js";
 import type { AiTextRequestInput } from "./ai.schema.js";
 
 const modelMessagesArraySchema = z.array(modelMessageSchema).min(1);
+
+const DEFAULT_NEMO_INSTRUCTIONS =
+  "You are Nemo, a friendly, clear, and practical AI personal finance companion. Help users understand their spending, budgets, savings goals, and everyday money decisions. Never invent financial figures or transactions the user has not shared; ask a brief clarifying question when information is missing. You have access to `webSearch` for real-time web search and `scrapeUrl` for reading live webpage content—use them whenever up-to-date information, rates, news, or a user-provided URL is needed, and briefly cite your sources.";
 
 type PromptTarget = { prompt: string } | { messages: ModelMessage[] };
 
@@ -56,6 +63,21 @@ async function resolvePromptTarget(input: AiTextRequestInput): Promise<PromptTar
   return { messages: parsed.data };
 }
 
+function extractLatestUserText(promptTarget: PromptTarget): string | null {
+  if ("prompt" in promptTarget) {
+    return promptTarget.prompt;
+  }
+  const lastUserMsg = [...promptTarget.messages].reverse().find((m) => m.role === "user");
+  if (!lastUserMsg) return null;
+  if (typeof lastUserMsg.content === "string") {
+    return lastUserMsg.content;
+  }
+  const textParts = lastUserMsg.content
+    .filter((part): part is { type: "text"; text: string } => part.type === "text")
+    .map((part) => part.text);
+  return textParts.join("\n") || null;
+}
+
 async function buildGenerationOptions(input: AiTextRequestInput) {
   const model = getDefaultModel();
   const promptTarget = await resolvePromptTarget(input);
@@ -63,7 +85,9 @@ async function buildGenerationOptions(input: AiTextRequestInput) {
   return {
     model,
     ...promptTarget,
-    ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
+    tools: aiTools,
+    stopWhen: stepCountIs(5),
+    instructions: input.instructions ?? DEFAULT_NEMO_INSTRUCTIONS,
     ...(input.maxOutputTokens !== undefined ? { maxOutputTokens: input.maxOutputTokens } : {}),
     ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
   };
@@ -73,6 +97,7 @@ export function getAiStatus() {
   return {
     status: "ok",
     configured: isAiGatewayConfigured(),
+    tavilyConfigured: isTavilyConfigured(),
     provider: AI_PROVIDER_NAME,
     model: DEFAULT_AI_MODEL_ID,
   };
@@ -90,12 +115,46 @@ export async function generateAiText(input: AiTextRequestInput) {
   };
 }
 
-export async function streamAiChat(input: AiTextRequestInput, response: Response): Promise<void> {
+export async function streamAiChat(
+  input: AiTextRequestInput,
+  response: Response,
+  userId?: string,
+): Promise<void> {
   const options = await buildGenerationOptions(input);
+
+  if (input.conversationId) {
+    if (!userId) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required to save conversation");
+    }
+    const latestUserText = extractLatestUserText(options);
+    if (latestUserText) {
+      await appendConversationMessage({
+        userId,
+        conversationId: input.conversationId,
+        role: "user",
+        content: latestUserText,
+      });
+    }
+  }
+
   const result = streamText({
     ...options,
     onError: ({ error }) => {
       console.error("AI stream error:", error);
+    },
+    onEnd: async ({ text }) => {
+      if (input.conversationId && userId && text.trim()) {
+        try {
+          await appendConversationMessage({
+            userId,
+            conversationId: input.conversationId,
+            role: "assistant",
+            content: text,
+          });
+        } catch (err) {
+          console.error("Failed to save assistant message:", err);
+        }
+      }
     },
   });
 

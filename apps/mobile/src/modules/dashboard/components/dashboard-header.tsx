@@ -1,47 +1,82 @@
-import { Pressable, View } from "react-native";
-import { MenuIcon, MoreHorizontalIcon, NewChatIcon } from "./dashboard-icons";
+import { Avatar, Button } from "heroui-native";
+import { Pressable, Text, View } from "react-native";
+import { Mascot, type MascotState } from "@/components/mascot";
+import { MenuIcon, NewChatIcon, UserProfileIcon } from "./dashboard-icons";
 
 type DashboardHeaderProps = {
+  userName?: string | null;
+  mascotState?: MascotState;
+  showMiniMascot?: boolean;
   onMenuPress: () => void;
   onNewChatPress: () => void;
-  onMorePress: () => void;
+  onProfilePress: () => void;
 };
 
 export function DashboardHeader({
+  userName,
+  mascotState = "idle",
+  showMiniMascot = false,
   onMenuPress,
   onNewChatPress,
-  onMorePress,
+  onProfilePress,
 }: DashboardHeaderProps) {
+  const initial = userName?.trim().charAt(0).toUpperCase();
+
   return (
     <View className="flex-row items-center justify-between px-5 pt-2 pb-3">
-      <Pressable
-        onPress={onMenuPress}
-        accessibilityRole="button"
-        accessibilityLabel="Open menu"
-        className="h-10 w-10 items-center justify-center rounded-full border border-[#F1F5F9] bg-white shadow-xs active:opacity-75"
-      >
-        <MenuIcon size={18} color="#111827" />
-      </Pressable>
+      <View className="flex-row items-center gap-2.5">
+        <Button
+          isIconOnly
+          variant="outline"
+          size="sm"
+          onPress={onMenuPress}
+          accessibilityLabel="Open conversation history"
+          className="h-10 w-10 rounded-full border-[#F1F5F9] bg-white"
+        >
+          <MenuIcon size={18} color="#111827" />
+        </Button>
 
-      <View className="h-10 flex-row items-center gap-3 rounded-full border border-[#F1F5F9] bg-white px-3.5 shadow-xs">
-        <Pressable
+        {showMiniMascot ? (
+          <View className="h-10 flex-row items-center gap-2 rounded-full border border-[#F1F5F9] bg-white px-2.5">
+            <Mascot size={26} state={mascotState} interactive />
+            <Text className="font-sans text-[12px] font-semibold text-[#111827]">Nemo</Text>
+          </View>
+        ) : null}
+      </View>
+
+      <View className="flex-row items-center gap-2.5">
+        <Button
+          variant="outline"
+          size="sm"
           onPress={onNewChatPress}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="New conversation"
-          className="active:opacity-65"
+          accessibilityLabel="New chat"
+          className="h-10 rounded-full border-[#F1F5F9] bg-white px-3.5"
         >
-          <NewChatIcon size={18} color="#111827" />
-        </Pressable>
+          <NewChatIcon size={17} color="#111827" />
+          <Button.Label className="font-sans text-[13px] font-medium text-[#111827]">
+            New Chat
+          </Button.Label>
+        </Button>
 
         <Pressable
-          onPress={onMorePress}
-          hitSlop={8}
+          onPress={onProfilePress}
           accessibilityRole="button"
-          accessibilityLabel="More options"
-          className="active:opacity-65"
+          accessibilityLabel="Open profile"
+          className="active:opacity-80"
         >
-          <MoreHorizontalIcon size={18} color="#111827" />
+          <Avatar
+            size="sm"
+            alt={userName ?? "Profile"}
+            className="h-10 w-10 border border-[#E5E7EB] bg-[#EFF6FF]"
+          >
+            <Avatar.Fallback>
+              {initial ? (
+                <Text className="font-sans text-[14px] font-bold text-[#0047FF]">{initial}</Text>
+              ) : (
+                <UserProfileIcon size={18} color="#0047FF" />
+              )}
+            </Avatar.Fallback>
+          </Avatar>
         </Pressable>
       </View>
     </View>

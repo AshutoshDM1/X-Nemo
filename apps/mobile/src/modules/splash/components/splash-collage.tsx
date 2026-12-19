@@ -50,7 +50,7 @@ export function SplashCollage() {
       {COLLAGE_ITEMS.map((item) => (
         <View
           key={item.id}
-          className={`absolute overflow-hidden rounded-[16px] border border-[#E5E7EB] bg-white shadow-sm ${item.containerClass}`}
+          className={`absolute overflow-hidden rounded-[16px] border border-[#E5E7EB] bg-white ${item.containerClass}`}
         >
           <Image
             source={{ uri: item.uri }}

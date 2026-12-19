@@ -3,5 +3,8 @@ export {
   AI_PROVIDER_NAME,
   DEFAULT_AI_MODEL_ID,
   getAiGatewayApiKey,
+  getTavilyApiKey,
   isAiGatewayConfigured,
+  isTavilyConfigured,
 } from "./config.js";
+export { aiTools, scrapeUrlTool, webSearchTool } from "./tools/index.js";

@@ -1,5 +1,6 @@
+import { Button } from "heroui-native";
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 
 type AuthButtonProps = {
   label: string;
@@ -19,19 +20,22 @@ export function AuthButton({
   const isPrimary = variant === "primary";
 
   return (
-    <Pressable
+    <Button
       onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
+      isDisabled={disabled}
+      variant={isPrimary ? "primary" : "outline"}
+      size="lg"
       accessibilityLabel={label}
-      className={`h-[52px] w-full flex-row items-center justify-center gap-2.5 rounded-full px-5 active:opacity-80 ${
-        isPrimary ? "bg-[#0047FF]" : "border border-[#E5E7EB] bg-white"
-      } ${disabled ? "opacity-50" : ""}`}
+      className={`h-[52px] w-full rounded-full ${
+        isPrimary ? "bg-[#0047FF]" : "border-[#E5E7EB] bg-white"
+      }`}
     >
       {icon ? <View>{icon}</View> : null}
-      <Text className={`text-[15px] font-semibold ${isPrimary ? "text-white" : "text-[#111827]"}`}>
+      <Button.Label
+        className={`text-[15px] font-semibold ${isPrimary ? "text-white" : "text-[#111827]"}`}
+      >
         {label}
-      </Text>
-    </Pressable>
+      </Button.Label>
+    </Button>
   );
 }

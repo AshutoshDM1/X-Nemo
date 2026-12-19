@@ -1,4 +1,6 @@
+import { fromNodeHeaders } from "better-auth/node";
 import type { Request, Response } from "express";
+import { auth } from "../../auth/index.js";
 import { getValidatedBody } from "../../middleware/validate.js";
 import type { AiTextRequestInput } from "./ai.schema.js";
 import { generateAiText, getAiStatus, streamAiChat } from "./ai.service.js";
@@ -15,5 +17,8 @@ export async function generateTextHandler(req: Request, res: Response): Promise<
 
 export async function streamChatHandler(req: Request, res: Response): Promise<void> {
   const input = getValidatedBody<AiTextRequestInput>(req);
-  await streamAiChat(input, res);
+  const session = input.conversationId
+    ? await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
+    : null;
+  await streamAiChat(input, res, session?.user.id);
 }

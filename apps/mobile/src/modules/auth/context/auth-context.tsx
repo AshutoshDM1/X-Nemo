@@ -1,19 +1,17 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
-import {
-  type AuthSession,
-  type AuthUser,
-  getCurrentSession,
-  signInWithEmail as requestSignInWithEmail,
-  signOutSession as requestSignOut,
-  signUpWithEmail as requestSignUpWithEmail,
-} from "@/lib/auth-client";
+import { createContext, type ReactNode, useCallback, useContext } from "react";
+import { authClient } from "@/lib/auth-client";
+
+type SessionResult = ReturnType<typeof authClient.useSession>["data"];
+type AuthUser = NonNullable<SessionResult>["user"];
+type AuthSession = NonNullable<SessionResult>["session"];
 
 type AuthContextValue = {
   user: AuthUser | null;
   session: AuthSession | null;
   isLoading: boolean;
-  signInWithEmail: (input: { email: string; password: string }) => Promise<AuthUser>;
-  signUpWithEmail: (input: { name: string; email: string; password: string }) => Promise<AuthUser>;
+  signInWithEmail: (input: { email: string; password: string }) => Promise<void>;
+  signUpWithEmail: (input: { name: string; email: string; password: string }) => Promise<void>;
+  signInWithSocial: (provider: "google" | "apple", callbackURL: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshSession: () => Promise<void>;
 };
@@ -21,59 +19,69 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data, isPending, refetch } = authClient.useSession();
 
   const refreshSession = useCallback(async () => {
-    try {
-      const result = await getCurrentSession();
-      setUser(result?.user ?? null);
-      setSession(result?.session ?? null);
-    } catch {
-      setUser(null);
-      setSession(null);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshSession();
-  }, [refreshSession]);
+    await refetch();
+  }, [refetch]);
 
   const signInWithEmail = useCallback(
     async (input: { email: string; password: string }) => {
-      const signedInUser = await requestSignInWithEmail(input);
-      await refreshSession();
-      return signedInUser;
+      const { error } = await authClient.signIn.email({
+        email: input.email,
+        password: input.password,
+      });
+      if (error) {
+        throw new Error(error.message ?? "Unable to sign in.");
+      }
+      await refetch();
     },
-    [refreshSession],
+    [refetch],
   );
 
   const signUpWithEmail = useCallback(
     async (input: { name: string; email: string; password: string }) => {
-      const createdUser = await requestSignUpWithEmail(input);
-      await refreshSession();
-      return createdUser;
+      const { error } = await authClient.signUp.email({
+        name: input.name,
+        email: input.email,
+        password: input.password,
+      });
+      if (error) {
+        throw new Error(error.message ?? "Unable to create account.");
+      }
+      await refetch();
     },
-    [refreshSession],
+    [refetch],
+  );
+
+  const signInWithSocial = useCallback(
+    async (provider: "google" | "apple", callbackURL: string) => {
+      const { error } = await authClient.signIn.social({
+        provider,
+        callbackURL,
+      });
+      if (error) {
+        throw new Error(error.message ?? `Unable to sign in with ${provider}.`);
+      }
+      await refetch();
+    },
+    [refetch],
   );
 
   const signOut = useCallback(async () => {
-    await requestSignOut();
-    setUser(null);
-    setSession(null);
-  }, []);
+    await authClient.signOut();
+    await refetch();
+  }, [refetch]);
 
   return (
     <AuthContext.Provider
       value={{
-        user,
-        session,
-        isLoading,
+        user: data?.user ?? null,
+        session: data?.session ?? null,
+        isLoading: isPending,
         signInWithEmail,
         signUpWithEmail,
+        signInWithSocial,
         signOut,
         refreshSession,
       }}

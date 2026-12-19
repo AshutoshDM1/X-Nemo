@@ -1,15 +1,12 @@
-import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Platform, Text, View } from "react-native";
-import { startSocialSignIn } from "@/lib/auth-client";
 import { AppleIcon, AuthButton, AuthShell, BrandLockup, GoogleIcon, MailIcon } from "../components";
 import { useAuth } from "../context/auth-context";
 
 export function WelcomeScreen() {
   const router = useRouter();
-  const { refreshSession } = useAuth();
+  const { signInWithSocial } = useAuth();
   const [notice, setNotice] = useState<string | null>(null);
   const [isSocialPending, setIsSocialPending] = useState(false);
 
@@ -17,21 +14,13 @@ export function WelcomeScreen() {
     setNotice(null);
     setIsSocialPending(true);
     try {
-      const callbackUrl =
+      const callbackURL =
         Platform.OS === "web" && typeof window !== "undefined"
           ? `${window.location.origin}/dashboard`
-          : Linking.createURL("/dashboard");
+          : "/dashboard";
 
-      const oauthUrl = await startSocialSignIn(provider, callbackUrl);
-
-      if (Platform.OS === "web" && typeof window !== "undefined") {
-        window.location.assign(oauthUrl);
-        return;
-      }
-
-      const result = await WebBrowser.openAuthSessionAsync(oauthUrl, callbackUrl);
-      if (result.type === "success") {
-        await refreshSession();
+      await signInWithSocial(provider, callbackURL);
+      if (Platform.OS !== "web") {
         router.replace("/dashboard");
       }
     } catch (err) {
@@ -48,10 +37,10 @@ export function WelcomeScreen() {
           <BrandLockup size="lg" />
 
           <View className="items-center gap-2 px-2">
-            <Text className="text-center text-[26px] font-bold tracking-tight text-[#111827]">
+            <Text className="font-sans text-center text-[26px] font-bold tracking-tight text-[#111827]">
               Welcome to Nemo! 👋
             </Text>
-            <Text className="text-center text-[14px] leading-5 text-[#6B7280]">
+            <Text className="font-sans text-center text-[14px] leading-5 text-[#6B7280]">
               Don&apos;t miss the opportunity to easily manage your money and savings at Nemo!
             </Text>
           </View>
@@ -59,7 +48,7 @@ export function WelcomeScreen() {
 
         <View className="gap-3.5 py-6">
           {notice ? (
-            <Text className="pb-1 text-center text-[13px] text-[#DC2626]">{notice}</Text>
+            <Text className="font-sans pb-1 text-center text-[13px] text-[#DC2626]">{notice}</Text>
           ) : null}
 
           <AuthButton
@@ -91,7 +80,7 @@ export function WelcomeScreen() {
 
           <View className="my-1 flex-row items-center gap-3 px-2">
             <View className="h-[1px] flex-1 bg-[#E5E7EB]" />
-            <Text className="text-[12px] font-medium uppercase tracking-wider text-[#9CA3AF]">
+            <Text className="font-sans text-[12px] font-medium uppercase tracking-wider text-[#9CA3AF]">
               OR
             </Text>
             <View className="h-[1px] flex-1 bg-[#E5E7EB]" />
@@ -108,10 +97,10 @@ export function WelcomeScreen() {
           />
         </View>
 
-        <Text className="px-4 text-center text-[12px] leading-5 text-[#6B7280]">
+        <Text className="font-sans px-4 text-center text-[12px] leading-5 text-[#6B7280]">
           By continuing, you agree to Nemo{" "}
-          <Text className="font-semibold text-[#111827]">Terms of Service</Text> and{" "}
-          <Text className="font-semibold text-[#111827]">Privacy Policy</Text>.
+          <Text className="font-sans font-semibold text-[#111827]">Terms of Service</Text> and{" "}
+          <Text className="font-sans font-semibold text-[#111827]">Privacy Policy</Text>.
         </Text>
       </View>
     </AuthShell>

@@ -1,0 +1,189 @@
+import { fetch as expoFetch } from "expo/fetch";
+import { Platform } from "react-native";
+import { getApiBaseUrl } from "@/config/env";
+import { buildApiHeaders } from "./conversations";
+
+export type ToolExecutionStep = {
+  toolCallId: string;
+  toolName: string;
+  stepNumber: number;
+  status: "running" | "completed" | "error";
+  queryOrTarget?: string;
+  resultCount?: number;
+  sources?: Array<{ title?: string; url: string }>;
+  errorText?: string;
+};
+
+export type ChatMessageItem = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  toolSteps?: ToolExecutionStep[];
+};
+
+export type StreamChatCallbacks = {
+  onDelta: (delta: string) => void;
+  onStepStart?: () => void;
+  onToolStart?: (event: { toolCallId: string; toolName: string }) => void;
+  onToolInput?: (event: { toolCallId: string; toolName: string; input: unknown }) => void;
+  onToolOutput?: (event: { toolCallId: string; output: unknown }) => void;
+  onToolError?: (event: { toolCallId: string; errorText?: string }) => void;
+};
+
+type StreamEventChunk = {
+  type?: string;
+  delta?: string;
+  errorText?: string;
+  toolCallId?: string;
+  toolName?: string;
+  input?: unknown;
+  output?: unknown;
+};
+
+type ApiErrorBody = {
+  error?: {
+    message?: string;
+    code?: string;
+  };
+  message?: string;
+};
+
+function parseSseBlock(block: string, callbacks: StreamChatCallbacks): void {
+  const lines = block.split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.startsWith("data:")) continue;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === "[DONE]") continue;
+
+    let chunk: StreamEventChunk;
+    try {
+      chunk = JSON.parse(payload) as StreamEventChunk;
+    } catch {
+      continue;
+    }
+
+    switch (chunk.type) {
+      case "text-delta":
+        if (typeof chunk.delta === "string") {
+          callbacks.onDelta(chunk.delta);
+        }
+        break;
+      case "start-step":
+        callbacks.onStepStart?.();
+        break;
+      case "tool-input-start":
+        if (typeof chunk.toolCallId === "string" && typeof chunk.toolName === "string") {
+          callbacks.onToolStart?.({
+            toolCallId: chunk.toolCallId,
+            toolName: chunk.toolName,
+          });
+        }
+        break;
+      case "tool-input-available":
+        if (typeof chunk.toolCallId === "string" && typeof chunk.toolName === "string") {
+          callbacks.onToolInput?.({
+            toolCallId: chunk.toolCallId,
+            toolName: chunk.toolName,
+            input: chunk.input,
+          });
+        }
+        break;
+      case "tool-output-available":
+        if (typeof chunk.toolCallId === "string") {
+          callbacks.onToolOutput?.({
+            toolCallId: chunk.toolCallId,
+            output: chunk.output,
+          });
+        }
+        break;
+      case "tool-output-error":
+        if (typeof chunk.toolCallId === "string") {
+          callbacks.onToolError?.({
+            toolCallId: chunk.toolCallId,
+            errorText: chunk.errorText,
+          });
+        }
+        break;
+      case "error":
+        throw new Error(chunk.errorText ?? "An error occurred while streaming the AI response.");
+      default:
+        break;
+    }
+  }
+}
+
+export async function streamNemoChat(
+  params: {
+    messages: ChatMessageItem[];
+    conversationId?: string | null;
+    signal?: AbortSignal;
+  } & StreamChatCallbacks,
+): Promise<void> {
+  const baseUrl = getApiBaseUrl();
+  const headers = await buildApiHeaders({
+    "Content-Type": "application/json",
+    Accept: "text/event-stream",
+  });
+
+  const response = await expoFetch(`${baseUrl}/api/v1/ai/chat`, {
+    method: "POST",
+    headers,
+    credentials: Platform.OS === "web" ? "include" : "omit",
+    signal: params.signal,
+    body: JSON.stringify({
+      ...(params.conversationId ? { conversationId: params.conversationId } : {}),
+      messages: params.messages.map((message) => ({
+        role: message.role,
+        content: message.text,
+      })),
+    }),
+  });
+
+  if (!response.ok) {
+    const rawError = await response.text();
+    let errorMessage = `AI request failed (${response.status})`;
+    try {
+      const parsed = JSON.parse(rawError) as ApiErrorBody;
+      errorMessage = parsed.error?.message ?? parsed.message ?? errorMessage;
+    } catch {
+      if (rawError.trim()) errorMessage = rawError.trim();
+    }
+    throw new Error(errorMessage);
+  }
+
+  if (!response.body) {
+    const fullText = await response.text();
+    for (const block of fullText.split(/\r?\n\r?\n/)) {
+      if (block.trim()) parseSseBlock(block, params);
+    }
+    return;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() ?? "";
+
+      for (const block of blocks) {
+        if (block.trim()) {
+          parseSseBlock(block, params);
+        }
+      }
+    }
+
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      parseSseBlock(buffer, params);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}

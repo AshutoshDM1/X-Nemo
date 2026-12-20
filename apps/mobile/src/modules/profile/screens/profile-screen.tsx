@@ -1,7 +1,7 @@
 import { type Href, useFocusEffect, useRouter } from "expo-router";
-import { Avatar, Button, Chip, Dialog, Input, Label, TextField } from "heroui-native";
+import { Avatar, Button, Dialog } from "heroui-native";
 import { useCallback, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ArrowLeft,
@@ -17,7 +17,22 @@ import {
 } from "reicon-react-native";
 import { useAuth } from "@/modules/auth";
 import { useOnboardingStore } from "@/modules/onboarding";
+import { updateFinancialProfile } from "@/modules/onboarding/api/finance.api";
 import { updateCurrentUserName } from "@/modules/settings/api/user.api";
+
+const AGE_RANGE_OPTIONS = ["18-24", "25-34", "35-44", "45-54", "55+"] as const;
+const EMPLOYMENT_OPTIONS = [
+  "Full-time",
+  "Part-time",
+  "Self-employed",
+  "Freelance",
+  "Student",
+] as const;
+const PAY_FREQUENCY_OPTIONS = [
+  { value: "weekly", label: "Weekly" },
+  { value: "biweekly", label: "Biweekly" },
+  { value: "monthly", label: "Monthly" },
+] as const;
 
 export function ProfileScreen() {
   const router = useRouter();
@@ -25,9 +40,14 @@ export function ProfileScreen() {
   const { profile, loadProfile } = useOnboardingStore();
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [editNameOpen, setEditNameOpen] = useState(false);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
-  const [isSavingName, setIsSavingName] = useState(false);
+  const [occupationDraft, setOccupationDraft] = useState("");
+  const [ageRangeDraft, setAgeRangeDraft] = useState<string>("");
+  const [employmentDraft, setEmploymentDraft] = useState<string>("");
+  const [payFrequencyDraft, setPayFrequencyDraft] = useState<string>("monthly");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -63,19 +83,39 @@ export function ProfileScreen() {
 
   const handleOpenEditName = () => {
     setNameDraft(user?.name ?? "");
-    setEditNameOpen(true);
+    setOccupationDraft(profile?.occupation ?? "");
+    setAgeRangeDraft(profile?.ageRange ?? "");
+    setEmploymentDraft(profile?.employmentStatus ?? "");
+    setPayFrequencyDraft(profile?.payFrequency ?? "monthly");
+    setEditError(null);
+    setEditProfileOpen(true);
   };
 
-  const handleSaveName = async () => {
-    const trimmed = nameDraft.trim();
-    if (!trimmed) return;
-    setIsSavingName(true);
+  const handleSaveProfile = async () => {
+    const trimmedName = nameDraft.trim();
+    if (!trimmedName) return;
+    setIsSavingProfile(true);
+    setEditError(null);
     try {
-      await updateCurrentUserName(trimmed);
-      await refreshSession();
-      setEditNameOpen(false);
+      const tasks: Promise<unknown>[] = [];
+      if (trimmedName !== (user?.name ?? "")) {
+        tasks.push(updateCurrentUserName(trimmedName));
+      }
+      tasks.push(
+        updateFinancialProfile({
+          occupation: occupationDraft.trim() || undefined,
+          ageRange: ageRangeDraft || undefined,
+          employmentStatus: employmentDraft || undefined,
+          payFrequency: payFrequencyDraft || "monthly",
+        }),
+      );
+      await Promise.all(tasks);
+      await Promise.all([refreshSession(), loadProfile(true)]);
+      setEditProfileOpen(false);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "Failed to save profile changes.");
     } finally {
-      setIsSavingName(false);
+      setIsSavingProfile(false);
     }
   };
 
@@ -258,22 +298,6 @@ export function ProfileScreen() {
           </View>
         </View>
 
-        {/* Financial Goals Card */}
-        {profile && profile.financialGoals.length > 0 ? (
-          <View className="gap-3.5 rounded-3xl bg-[#F5F5F7] p-5">
-            <Text className="font-sans text-[17px] font-bold text-[#111827]">Financial Goals</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {profile.financialGoals.map((g) => (
-                <Chip key={g} size="sm" variant="soft" className="rounded-full bg-white px-3 py-1">
-                  <Chip.Label className="font-sans text-[12px] font-semibold text-[#111827]">
-                    {g}
-                  </Chip.Label>
-                </Chip>
-              ))}
-            </View>
-          </View>
-        ) : null}
-
         {/* Action Pills */}
         <View className="flex-row gap-2.5">
           <Button
@@ -285,7 +309,7 @@ export function ProfileScreen() {
             <Document size={16} color="#FFFFFF" />
             <Button.Label
               numberOfLines={1}
-              className="font-sans text-[12.5px] font-semibold text-white"
+              className="font-sans text-[11.5px] font-semibold text-white"
             >
               Update Answers
             </Button.Label>
@@ -300,7 +324,7 @@ export function ProfileScreen() {
             <Download size={16} color="#FFFFFF" />
             <Button.Label
               numberOfLines={1}
-              className="font-sans text-[12.5px] font-semibold text-white"
+              className="font-sans text-[11.5px] font-semibold text-white"
             >
               Import Statement
             </Button.Label>
@@ -308,7 +332,7 @@ export function ProfileScreen() {
         </View>
 
         {/* Log Out / Sign In */}
-        <View className="pt-1">
+        <View className="">
           {user ? (
             <Button
               variant="danger"
@@ -339,36 +363,154 @@ export function ProfileScreen() {
         </View>
       </ScrollView>
 
-      {/* HeroUI Dialog: Edit Display Name */}
-      <Dialog isOpen={editNameOpen} onOpenChange={setEditNameOpen}>
+      {/* HeroUI Dialog: Edit Profile */}
+      <Dialog isOpen={editProfileOpen} onOpenChange={setEditProfileOpen}>
         <Dialog.Portal>
           <Dialog.Overlay />
           <Dialog.Content className="rounded-3xl bg-white p-5">
-            <View className="gap-4">
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 14 }}
+            >
               <View className="flex-row items-center justify-between">
                 <Dialog.Title className="font-sans text-[18px] font-bold text-[#111827]">
-                  Edit Display Name
+                  Edit Profile
                 </Dialog.Title>
                 <Dialog.Close />
               </View>
 
-              <TextField>
-                <Label className="font-sans text-[13px] font-semibold text-[#374151]">
+              <View className="gap-1.5">
+                <Text className="font-sans text-[12.5px] font-semibold text-[#374151]">
                   Display Name
-                </Label>
-                <Input
-                  value={nameDraft}
-                  onChangeText={setNameDraft}
-                  placeholder="Your name"
-                  className="h-11 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-sans text-[14px]"
-                />
-              </TextField>
+                </Text>
+                <View className="h-11 justify-center rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5">
+                  <TextInput
+                    value={nameDraft}
+                    onChangeText={setNameDraft}
+                    placeholder="Your name"
+                    placeholderTextColor="#9CA3AF"
+                    selectionColor="#BFDBFE"
+                    cursorColor="#2563EB"
+                    style={{ color: "#111827" }}
+                    className="py-0 font-sans text-[14px] text-[#111827]"
+                  />
+                </View>
+              </View>
+
+              <View className="gap-1.5">
+                <Text className="font-sans text-[12.5px] font-semibold text-[#374151]">
+                  Occupation
+                </Text>
+                <View className="h-11 justify-center rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5">
+                  <TextInput
+                    value={occupationDraft}
+                    onChangeText={setOccupationDraft}
+                    placeholder="e.g. Software Engineer"
+                    placeholderTextColor="#9CA3AF"
+                    selectionColor="#BFDBFE"
+                    cursorColor="#2563EB"
+                    style={{ color: "#111827" }}
+                    className="py-0 font-sans text-[14px] text-[#111827]"
+                  />
+                </View>
+              </View>
+
+              <View className="gap-1.5">
+                <Text className="font-sans text-[12.5px] font-semibold text-[#374151]">
+                  Employment Status
+                </Text>
+                <View className="flex-row flex-wrap gap-1.5">
+                  {EMPLOYMENT_OPTIONS.map((opt) => {
+                    const active = employmentDraft === opt;
+                    return (
+                      <Pressable
+                        key={opt}
+                        onPress={() => setEmploymentDraft(opt)}
+                        className={`rounded-full px-3 py-1.5 ${
+                          active ? "bg-[#111827]" : "bg-[#F3F4F6]"
+                        }`}
+                      >
+                        <Text
+                          className={`font-sans text-[12px] font-semibold ${
+                            active ? "text-white" : "text-[#374151]"
+                          }`}
+                        >
+                          {opt}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View className="gap-1.5">
+                <Text className="font-sans text-[12.5px] font-semibold text-[#374151]">
+                  Age Range
+                </Text>
+                <View className="flex-row flex-wrap gap-1.5">
+                  {AGE_RANGE_OPTIONS.map((opt) => {
+                    const active = ageRangeDraft === opt;
+                    return (
+                      <Pressable
+                        key={opt}
+                        onPress={() => setAgeRangeDraft(opt)}
+                        className={`rounded-full px-3 py-1.5 ${
+                          active ? "bg-[#111827]" : "bg-[#F3F4F6]"
+                        }`}
+                      >
+                        <Text
+                          className={`font-sans text-[12px] font-semibold ${
+                            active ? "text-white" : "text-[#374151]"
+                          }`}
+                        >
+                          {opt}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View className="gap-1.5">
+                <Text className="font-sans text-[12.5px] font-semibold text-[#374151]">
+                  Pay Frequency
+                </Text>
+                <View className="flex-row flex-wrap gap-1.5">
+                  {PAY_FREQUENCY_OPTIONS.map((opt) => {
+                    const active = payFrequencyDraft === opt.value;
+                    return (
+                      <Pressable
+                        key={opt.value}
+                        onPress={() => setPayFrequencyDraft(opt.value)}
+                        className={`rounded-full px-3 py-1.5 ${
+                          active ? "bg-[#111827]" : "bg-[#F3F4F6]"
+                        }`}
+                      >
+                        <Text
+                          className={`font-sans text-[12px] font-semibold ${
+                            active ? "text-white" : "text-[#374151]"
+                          }`}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {editError ? (
+                <Text className="font-sans text-[12px] font-medium text-[#DC2626]">
+                  {editError}
+                </Text>
+              ) : null}
 
               <View className="flex-row gap-2.5 pt-1">
                 <Button
                   variant="outline"
                   size="md"
-                  onPress={() => setEditNameOpen(false)}
+                  onPress={() => setEditProfileOpen(false)}
                   className="h-11 flex-1 rounded-full border-[#E5E7EB]"
                 >
                   <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
@@ -378,16 +520,16 @@ export function ProfileScreen() {
                 <Button
                   variant="primary"
                   size="md"
-                  isDisabled={isSavingName || !nameDraft.trim()}
-                  onPress={() => void handleSaveName()}
+                  isDisabled={isSavingProfile || !nameDraft.trim()}
+                  onPress={() => void handleSaveProfile()}
                   className="h-11 flex-1 rounded-full bg-[#111827]"
                 >
                   <Button.Label className="font-sans text-[13px] font-semibold text-white">
-                    {isSavingName ? "Saving..." : "Save"}
+                    {isSavingProfile ? "Saving..." : "Save"}
                   </Button.Label>
                 </Button>
               </View>
-            </View>
+            </ScrollView>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog>

@@ -116,7 +116,7 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: "#FFFFFF" },
-          animation: "fade",
+          animation: "slide_from_right",
         }}
       />
       <NotificationPopup />

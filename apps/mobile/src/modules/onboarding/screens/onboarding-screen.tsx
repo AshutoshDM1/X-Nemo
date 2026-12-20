@@ -10,6 +10,7 @@ import {
   ChevronRight,
   DollarCircle,
   FileText,
+  Mic,
   Plus,
   Shield,
   Trash9,
@@ -23,6 +24,7 @@ import type {
   MonthlyExpensesMap,
   OnboardingPayload,
 } from "../api/finance.api";
+import { VoiceOnboardingView } from "../components/voice-onboarding-view";
 import { useOnboardingStore } from "../store/onboarding.store";
 
 const TOTAL_STEPS = 5;
@@ -175,10 +177,12 @@ function OnboardingForm({
   const { user } = useAuth();
   const { isSaving, saveStep, finishOnboarding } = useOnboardingStore();
 
+  const [mode, setMode] = useState<"voice" | "manual">(() => (isEditMode ? "manual" : "voice"));
   const [step, setStep] = useState(() =>
     isEditMode ? 1 : Math.min(Math.max(profile?.onboardingStep || 1, 1), TOTAL_STEPS),
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [currency, setCurrency] = useState(profile?.currency || "USD");
 
   // Step 1
   const [ageRange, setAgeRange] = useState<string | null>(profile?.ageRange ?? null);
@@ -245,7 +249,7 @@ function OnboardingForm({
       ageRange,
       employmentStatus,
       occupation: occupation.trim() || null,
-      currency: profile?.currency || "USD",
+      currency,
       monthlyIncome: parseAmount(monthlyIncomeText),
       primaryIncomeSource: primaryIncomeSource || null,
       additionalIncomeSources: additionalSources,
@@ -293,6 +297,103 @@ function OnboardingForm({
     }
   };
 
+  const handleApplyVoiceExtracted = async (extracted: OnboardingPayload) => {
+    const nextAgeRange = extracted.ageRange ?? ageRange;
+    const nextEmploymentStatus = extracted.employmentStatus ?? employmentStatus;
+    const nextOccupation =
+      typeof extracted.occupation === "string" ? extracted.occupation : occupation;
+    const nextCurrency = extracted.currency ?? currency;
+    const nextPayFrequency = extracted.payFrequency ?? payFrequency;
+    const nextPrimaryIncomeSource = extracted.primaryIncomeSource ?? primaryIncomeSource;
+    const nextMonthlyIncome =
+      typeof extracted.monthlyIncome === "number"
+        ? extracted.monthlyIncome
+        : parseAmount(monthlyIncomeText);
+    const nextCurrentSavings =
+      typeof extracted.currentSavings === "number"
+        ? extracted.currentSavings
+        : parseAmount(currentSavingsText);
+    const nextExistingDebt =
+      typeof extracted.existingDebt === "number"
+        ? extracted.existingDebt
+        : parseAmount(existingDebtText);
+    const nextMonthlyDebtRepayment =
+      typeof extracted.monthlyDebtRepayment === "number"
+        ? extracted.monthlyDebtRepayment
+        : parseAmount(monthlyDebtRepaymentText);
+    const nextOtherCommitments =
+      typeof extracted.otherCommitments === "number"
+        ? extracted.otherCommitments
+        : parseAmount(otherCommitmentsText);
+
+    const nextExpenseInputs = { ...expenseInputs };
+    if (extracted.monthlyExpenses) {
+      for (const { key } of EXPENSE_CATEGORIES) {
+        const val = extracted.monthlyExpenses[key];
+        if (typeof val === "number" && val >= 0) {
+          nextExpenseInputs[key] = val > 0 ? String(val) : "";
+        }
+      }
+    }
+
+    const nextGoals = extracted.financialGoals?.length
+      ? Array.from(new Set([...financialGoals, ...extracted.financialGoals]))
+      : financialGoals;
+    const nextChallenges = extracted.financialChallenges?.length
+      ? Array.from(new Set([...financialChallenges, ...extracted.financialChallenges]))
+      : financialChallenges;
+
+    setAgeRange(nextAgeRange);
+    setEmploymentStatus(nextEmploymentStatus);
+    setOccupation(nextOccupation);
+    setCurrency(nextCurrency);
+    setPayFrequency(nextPayFrequency);
+    setPrimaryIncomeSource(nextPrimaryIncomeSource);
+    if (typeof extracted.monthlyIncome === "number") {
+      setMonthlyIncomeText(toInputString(extracted.monthlyIncome));
+    }
+    if (typeof extracted.currentSavings === "number") {
+      setCurrentSavingsText(toInputString(extracted.currentSavings));
+    }
+    if (typeof extracted.existingDebt === "number") {
+      setExistingDebtText(toInputString(extracted.existingDebt));
+    }
+    if (typeof extracted.monthlyDebtRepayment === "number") {
+      setMonthlyDebtRepaymentText(toInputString(extracted.monthlyDebtRepayment));
+    }
+    if (typeof extracted.otherCommitments === "number") {
+      setOtherCommitmentsText(toInputString(extracted.otherCommitments));
+    }
+    setExpenseInputs(nextExpenseInputs);
+    setFinancialGoals(nextGoals);
+    setFinancialChallenges(nextChallenges);
+
+    const monthlyExpenses: MonthlyExpensesMap = {};
+    for (const { key } of EXPENSE_CATEGORIES) {
+      const val = parseAmount(nextExpenseInputs[key] ?? "");
+      if (val > 0) monthlyExpenses[key] = val;
+    }
+
+    await saveStep({
+      ageRange: nextAgeRange,
+      employmentStatus: nextEmploymentStatus,
+      occupation: nextOccupation.trim() || null,
+      currency: nextCurrency,
+      monthlyIncome: nextMonthlyIncome,
+      primaryIncomeSource: nextPrimaryIncomeSource || null,
+      additionalIncomeSources: additionalSources,
+      payFrequency: nextPayFrequency,
+      monthlyExpenses,
+      currentSavings: nextCurrentSavings,
+      existingDebt: nextExistingDebt,
+      monthlyDebtRepayment: nextMonthlyDebtRepayment,
+      otherCommitments: nextOtherCommitments,
+      financialGoals: nextGoals,
+      financialChallenges: nextChallenges,
+      onboardingStep: step,
+    });
+  };
+
   const toggleSelection = (list: string[], value: string, setter: (next: string[]) => void) => {
     if (list.includes(value)) {
       setter(list.filter((item) => item !== value));
@@ -311,6 +412,21 @@ function OnboardingForm({
   };
 
   const meta = STEP_META[step] ?? STEP_META[1];
+
+  if (mode === "voice") {
+    return (
+      <VoiceOnboardingView
+        currentPayload={buildPayload(step)}
+        isSaving={isSaving}
+        isEditMode={isEditMode}
+        onApplyExtracted={handleApplyVoiceExtracted}
+        onSwitchToManual={() => setMode("manual")}
+        onUploadStatement={() => router.push("/onboarding/statement" as Href)}
+        onFinish={handleFinish}
+        onCloseEdit={() => router.replace("/(tabs)/dashboard")}
+      />
+    );
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top", "bottom"]}>
@@ -346,30 +462,45 @@ function OnboardingForm({
               </View>
             </View>
 
-            {isEditMode ? (
+            <View className="flex-row items-center gap-2">
               <Button
                 variant="secondary"
                 size="sm"
-                onPress={() => router.replace("/(tabs)/dashboard")}
-                className="h-9 rounded-full bg-[#F3F4F6] px-4"
-              >
-                <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
-                  Close
-                </Button.Label>
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                size="sm"
-                onPress={() => void handleFinish()}
+                onPress={() => setMode("voice")}
                 isDisabled={isSaving}
-                className="h-9 rounded-full px-3"
+                className="h-9 rounded-full bg-[#F3F4F6] px-3.5"
               >
-                <Button.Label className="font-sans text-[13px] font-semibold text-[#6B7280]">
-                  Skip for now
+                <Mic size={14} color="#111827" />
+                <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
+                  Voice
                 </Button.Label>
               </Button>
-            )}
+
+              {isEditMode ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => router.replace("/(tabs)/dashboard")}
+                  className="h-9 rounded-full bg-[#F3F4F6] px-4"
+                >
+                  <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
+                    Close
+                  </Button.Label>
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => void handleFinish()}
+                  isDisabled={isSaving}
+                  className="h-9 rounded-full px-3"
+                >
+                  <Button.Label className="font-sans text-[13px] font-semibold text-[#6B7280]">
+                    Skip for now
+                  </Button.Label>
+                </Button>
+              )}
+            </View>
           </View>
 
           <View className="mt-3 flex-row gap-1.5">

@@ -51,6 +51,16 @@ export async function getFinancialProfile(): Promise<FinancialProfile> {
   return data.profile;
 }
 
+export async function updateFinancialProfile(
+  payload: OnboardingPayload,
+): Promise<FinancialProfile> {
+  const data = await apiJson<{ profile: FinancialProfile }>("/api/v1/finance/profile", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  return data.profile;
+}
+
 export async function saveOnboardingStep(payload: OnboardingPayload): Promise<FinancialProfile> {
   const data = await apiJson<{ profile: FinancialProfile }>("/api/v1/finance/onboarding", {
     method: "PUT",
@@ -65,4 +75,20 @@ export async function completeOnboarding(payload: OnboardingPayload): Promise<Fi
     body: JSON.stringify(payload),
   });
   return data.profile;
+}
+
+export type VoiceOnboardingExtractionResponse = {
+  extractedFields: OnboardingPayload;
+  replyText: string;
+  isCompleteSuggestion: boolean;
+};
+
+export async function extractOnboardingFromVoice(
+  transcript: string,
+  currentProfile: OnboardingPayload,
+): Promise<VoiceOnboardingExtractionResponse> {
+  return apiJson<VoiceOnboardingExtractionResponse>("/api/v1/ai/onboarding-voice", {
+    method: "POST",
+    body: JSON.stringify({ transcript, currentProfile }),
+  });
 }

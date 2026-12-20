@@ -3,21 +3,91 @@ import { Avatar, Button, Chip, PressableFeedback, Spinner } from "heroui-native"
 import { useCallback } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  ArrowDownLeft,
-  ArrowRight,
-  ArrowUpRight,
-  Bell,
-  Card as CardIcon,
-  Plus,
-} from "reicon-react-native";
+import Svg, { Circle } from "react-native-svg";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, Plus } from "reicon-react-native";
 import { Mascot, type MascotState } from "@/components/mascot";
 import { useAuth } from "@/modules/auth";
 import { useNotificationsStore } from "@/modules/notifications";
 import { getCategoryBadge } from "@/modules/transactions/utils/formatters";
 import { useFinanceStore } from "../store/finance.store";
 
-const CATEGORY_COLORS = ["#111827", "#374151", "#6B7280", "#9CA3AF", "#D1D5DB"];
+const CATEGORY_COLORS = ["#F472D0", "#2563EB", "#10B981", "#FACC15", "#A855F7"];
+const GOAL_COLORS = ["#10B981", "#3B82F6", "#8B5CF6"];
+
+function ExpenseDonutChart({
+  items,
+  totalAmount,
+  currency,
+}: {
+  items: { category: string; amount: number; percentage: number }[];
+  totalAmount: number;
+  currency: string;
+}) {
+  const size = 116;
+  const strokeWidth = 14;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  const totalPct = items.reduce((sum, item) => sum + Math.max(item.percentage, 0), 0) || 100;
+  const gapLength = items.length > 1 ? 6 : 0;
+
+  let cumulativeOffset = 0;
+  const segments = items.map((item, idx) => {
+    const fraction = Math.max(item.percentage, 0) / totalPct;
+    const rawLength = fraction * circumference;
+    const dashLength = Math.max(rawLength - gapLength, 4);
+    const offset = -cumulativeOffset;
+    cumulativeOffset += rawLength;
+    return {
+      category: item.category,
+      color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
+      dashLength,
+      offset,
+    };
+  });
+
+  const formattedTotal = formatMoney(totalAmount, currency).replace(/\.00$/, "");
+
+  return (
+    <View style={{ width: size, height: size }} className="shrink-0 items-center justify-center">
+      <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke="#E5E7EB"
+          strokeWidth={strokeWidth}
+          fill="none"
+        />
+        {segments.map((seg) => (
+          <Circle
+            key={seg.category}
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke={seg.color}
+            strokeWidth={strokeWidth}
+            strokeDasharray={`${seg.dashLength} ${circumference}`}
+            strokeDashoffset={seg.offset}
+            strokeLinecap="round"
+            fill="none"
+          />
+        ))}
+      </Svg>
+      <View className="absolute items-center justify-center px-3">
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+          className="font-sans text-[15px] font-bold tracking-tight text-[#111827]"
+        >
+          {formattedTotal}
+        </Text>
+        <Text className="font-sans text-[10px] font-medium text-[#6B7280]">Total Spent</Text>
+      </View>
+    </View>
+  );
+}
 
 function formatMoney(amount: number, currency = "USD"): string {
   const symbol =
@@ -55,8 +125,6 @@ export function FinanceDashboardScreen() {
   const overallBudget = summary?.budgetStatus.find((b) => b.category === "overall");
   const isOverAnyBudget = summary?.budgetStatus.some((b) => b.isOverBudget) ?? false;
   const primaryInsight = insights[0];
-  const topSpend = summary?.expenseBreakdown[0];
-  const canSaveAmount = Math.max(0, summary?.availableBalance ?? 0);
 
   const mascotState: MascotState =
     !summary || (summary.availableBalance >= 0 && !isOverAnyBudget) ? "happy" : "surprised";
@@ -434,153 +502,100 @@ export function FinanceDashboardScreen() {
                 </PressableFeedback>
               ) : null}
 
-              {/* Top Spend & Can Save 2-Column Cards */}
-              <View className="flex-row gap-3">
-                <PressableFeedback
-                  onPress={() => router.push("/transactions")}
-                  className="flex-1 overflow-hidden rounded-3xl bg-[#D6E7FF] px-4 py-4"
-                >
-                  <PressableFeedback.Highlight />
-                  <View className="gap-0.5">
-                    <Text className="font-sans text-[12px] font-medium text-[#6B7280]">
-                      Top spend
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.75}
-                      className="font-sans text-[17px] font-bold capitalize text-[#111827]"
-                    >
-                      {topSpend ? topSpend.category : "None"}
-                    </Text>
-                    <Text className="font-sans text-[11.5px] text-[#6B7280]">
-                      {topSpend
-                        ? `${formatMoney(topSpend.amount, currency)} · ${topSpend.percentage}%`
-                        : "No spend yet"}
-                    </Text>
-                  </View>
-                </PressableFeedback>
-
-                <PressableFeedback
-                  onPress={() =>
-                    router.push({
-                      pathname: "/ai",
-                      params: { prompt: "How should I allocate my remaining monthly savings?" },
-                    })
-                  }
-                  className="flex-1 overflow-hidden rounded-3xl bg-[#CCF4DC] px-4 py-4"
-                >
-                  <PressableFeedback.Highlight />
-                  <View className="gap-0.5">
-                    <Text className="font-sans text-[12px] font-medium text-[#6B7280]">
-                      Can save
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.75}
-                      className="font-sans text-[18px] font-bold text-[#111827]"
-                    >
-                      {formatMoney(canSaveAmount, currency)}
-                    </Text>
-                  </View>
-                </PressableFeedback>
-              </View>
-
               {/* Monthly Budget Progress */}
-              <View className="gap-3.5 rounded-3xl bg-[#EAEAEF] p-5">
-                <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex-1 flex-row items-center gap-2.5">
-                    <View className="h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white">
-                      <CardIcon size={17} color="#111827" />
+              <PressableFeedback
+                onPress={() => router.push("/transactions")}
+                className="overflow-hidden rounded-3xl bg-[#DCEBFF] px-4 py-4"
+              >
+                <PressableFeedback.Highlight />
+                <View className="gap-3">
+                  <View className="flex-row items-center gap-3">
+                    <View className="flex-1">
+                      <Text className="font-sans text-[15px] font-bold text-[#111827]">
+                        Monthly Budget
+                      </Text>
+                      <Text className="font-sans text-[12px] font-medium text-[#374151]">
+                        {overallBudget
+                          ? `${formatMoney(overallBudget.spent, currency)} / ${formatMoney(overallBudget.monthlyLimit, currency)} · ${overallBudget.percent}%`
+                          : "Tap to set your monthly spending limit"}
+                      </Text>
                     </View>
-                    <Text
-                      numberOfLines={1}
-                      className="flex-1 font-sans text-[17px] font-bold text-[#111827]"
-                    >
-                      Monthly Budget
-                    </Text>
+                    <View className="h-9 w-9 items-center justify-center rounded-full bg-white">
+                      <ArrowRight size={16} color="#111827" />
+                    </View>
                   </View>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onPress={() => router.push("/transactions")}
-                    className="h-8 shrink-0 rounded-full bg-[#111827] px-3.5"
-                  >
-                    <Button.Label
-                      numberOfLines={1}
-                      className="font-sans text-[12px] font-semibold text-white"
-                    >
-                      {overallBudget ? "Manage" : "Set budget"}
-                    </Button.Label>
-                    <ArrowRight size={13} color="#FFFFFF" />
-                  </Button>
-                </View>
 
-                {overallBudget ? (
-                  <View className="gap-2">
-                    <View className="h-2.5 w-full overflow-hidden rounded-full bg-white">
+                  {overallBudget ? (
+                    <View className="h-2 w-full overflow-hidden rounded-full bg-white/80">
                       <View
                         style={{
                           width: `${Math.min(overallBudget.percent, 100)}%`,
-                          backgroundColor: overallBudget.isOverBudget ? "#EB3B3B" : "#111827",
+                          backgroundColor: overallBudget.percent >= 100 ? "#111827" : "#2563EB",
                         }}
                         className="h-full rounded-full"
                       />
                     </View>
-                    <View className="flex-row items-center justify-between gap-2">
-                      <Text className="font-sans text-[12.5px] font-medium text-[#4B5563]">
-                        {formatMoney(overallBudget.spent, currency)} /{" "}
-                        {formatMoney(overallBudget.monthlyLimit, currency)}
-                      </Text>
-                      <Text
-                        className={`font-sans text-[12.5px] font-bold ${
-                          overallBudget.isOverBudget ? "text-[#DC2626]" : "text-[#111827]"
-                        }`}
-                      >
-                        {overallBudget.percent}%
-                      </Text>
-                    </View>
-                  </View>
-                ) : (
-                  <Text className="font-sans text-[13px] leading-5 text-[#6B7280]">
-                    No monthly budget set yet. Tap Set budget to track spending limits.
-                  </Text>
-                )}
-              </View>
+                  ) : null}
+                </View>
+              </PressableFeedback>
             </View>
 
             {/* Expense Breakdown */}
             {summary && summary.expenseBreakdown.length > 0 ? (
-              <View className="gap-3.5 rounded-3xl bg-[#F5F5F7] p-5">
-                <Text className="font-sans text-[17px] font-bold text-[#111827]">
-                  Expense Breakdown
-                </Text>
-                <View className="gap-3">
-                  {summary.expenseBreakdown.slice(0, 5).map((item, idx) => (
-                    <View key={item.category} className="gap-1.5">
-                      <View className="flex-row items-center justify-between gap-2">
-                        <Text
-                          numberOfLines={1}
-                          className="flex-1 font-sans text-[13px] font-medium capitalize text-[#374151]"
-                        >
-                          {item.category}
-                        </Text>
-                        <Text className="shrink-0 font-sans text-[13px] font-semibold text-[#111827]">
-                          {formatMoney(item.amount, currency)} ({item.percentage}%)
-                        </Text>
-                      </View>
-                      <View className="h-2 w-full overflow-hidden rounded-full bg-white">
+              <View className="gap-4 rounded-3xl bg-[#F5F5F7] p-5">
+                <View className="flex-row items-center justify-between gap-2">
+                  <Text className="font-sans text-[18px] font-bold tracking-tight text-[#111827]">
+                    Expense Breakdown
+                  </Text>
+                  <Pressable
+                    onPress={() => router.push("/transactions")}
+                    className="rounded-full bg-[#E5E7EB]/80 px-3 py-1 active:opacity-75"
+                  >
+                    <Text className="font-sans text-[11.5px] font-semibold text-[#111827]">
+                      This month
+                    </Text>
+                  </Pressable>
+                </View>
+
+                <View className="flex-row items-center gap-4">
+                  <ExpenseDonutChart
+                    items={summary.expenseBreakdown.slice(0, 5)}
+                    totalAmount={summary.totalMonthlyExpenses}
+                    currency={currency}
+                  />
+
+                  <View className="flex-1 gap-2.5">
+                    {summary.expenseBreakdown.slice(0, 5).map((item, idx) => {
+                      const dotColor = CATEGORY_COLORS[idx % CATEGORY_COLORS.length];
+                      const formattedAmount = formatMoney(item.amount, currency).replace(
+                        /\.00$/,
+                        "",
+                      );
+                      return (
                         <View
-                          style={{
-                            width: `${Math.min(item.percentage, 100)}%`,
-                            backgroundColor: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
-                          }}
-                          className="h-full rounded-full"
-                        />
-                      </View>
-                    </View>
-                  ))}
+                          key={item.category}
+                          className="flex-row items-center justify-between gap-2"
+                        >
+                          <View className="flex-1 flex-row items-center gap-2">
+                            <View
+                              style={{ backgroundColor: dotColor }}
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            />
+                            <Text
+                              numberOfLines={1}
+                              className="flex-1 font-sans text-[13px] font-semibold capitalize text-[#111827]"
+                            >
+                              {item.category}
+                            </Text>
+                          </View>
+
+                          <Text className="shrink-0 font-sans text-[13px] font-bold text-[#111827]">
+                            {formattedAmount}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
                 </View>
               </View>
             ) : null}
@@ -611,11 +626,12 @@ export function FinanceDashboardScreen() {
 
               {summary && summary.savingsGoals.length > 0 ? (
                 <View className="gap-3">
-                  {summary.savingsGoals.slice(0, 3).map((goal) => {
+                  {summary.savingsGoals.slice(0, 3).map((goal, idx) => {
                     const pct =
                       goal.targetAmount > 0
                         ? Math.min(Math.round((goal.currentAmount / goal.targetAmount) * 100), 100)
                         : 0;
+                    const barColor = GOAL_COLORS[idx % GOAL_COLORS.length];
                     return (
                       <View key={goal.id} className="gap-1.5">
                         <View className="flex-row items-center justify-between gap-2">
@@ -625,15 +641,15 @@ export function FinanceDashboardScreen() {
                           >
                             {goal.title}
                           </Text>
-                          <Text className="shrink-0 font-sans text-[12px] font-medium text-[#4B5563]">
+                          <Text className="shrink-0 font-sans text-[12px] font-medium text-[#374151]">
                             {formatMoney(goal.currentAmount, currency)} /{" "}
                             {formatMoney(goal.targetAmount, currency)}
                           </Text>
                         </View>
-                        <View className="h-2 w-full overflow-hidden rounded-full bg-white">
+                        <View className="h-2.5 w-full overflow-hidden rounded-full bg-white">
                           <View
-                            style={{ width: `${pct}%` }}
-                            className="h-full rounded-full bg-[#111827]"
+                            style={{ width: `${pct}%`, backgroundColor: barColor }}
+                            className="h-full rounded-full"
                           />
                         </View>
                       </View>

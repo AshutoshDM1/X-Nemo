@@ -227,7 +227,7 @@ export function ChatComposer({
             value={value}
             onChangeText={onChangeText}
             editable={!isStreaming}
-            placeholder="Ask me anything..."
+            placeholder={isStreaming ? "Nemo is working..." : "Ask me anything..."}
             placeholderTextColor="#6B7280"
             selectionColor="#BFDBFE"
             cursorColor="#2563EB"

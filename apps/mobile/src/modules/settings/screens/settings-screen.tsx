@@ -9,6 +9,7 @@ import {
   Bell,
   ChevronRight,
   DollarCircle,
+  MemoCheck,
   Shield,
   Trash9,
 } from "reicon-react-native";
@@ -316,8 +317,8 @@ export function SettingsScreen() {
                 <PressableFeedback.Highlight />
                 <View className="flex-row items-center justify-between gap-3">
                   <View className="flex-1 flex-row items-center gap-3.5">
-                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF2FF]">
-                      <Autobrightness size={19} color="#0047FF" />
+                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#F6C8FF]">
+                      <MemoCheck size={19} color="#111827" />
                     </View>
                     <View className="flex-1">
                       <Text className="font-sans text-[14px] font-semibold text-[#111827]">

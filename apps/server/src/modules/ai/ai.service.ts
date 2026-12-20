@@ -3,6 +3,7 @@ import {
   generateText,
   type ModelMessage,
   modelMessageSchema,
+  Output,
   pipeUIMessageStreamToResponse,
   safeValidateUIMessages,
   stepCountIs,
@@ -24,6 +25,7 @@ import {
   getTranscriptionModel,
   isAiGatewayConfigured,
   isTavilyConfigured,
+  withToolTimeoutAndRetry,
 } from "../../ai/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import { enqueueMemoryExtraction } from "../../queues/memory.queue.js";
@@ -31,6 +33,10 @@ import { appendConversationMessage } from "../conversations/conversations.servic
 import { getFinanceSummary, getOrCreateFinancialProfile } from "../finance/finance.service.js";
 import { buildUserMemoryContext } from "../memory/memory.service.js";
 import type { AiTextRequestInput } from "./ai.schema.js";
+import {
+  onboardingVoiceExtractionSchema,
+  type OnboardingVoiceRequestInput,
+} from "./onboarding-voice.schema.js";
 
 const modelMessagesArraySchema = z.array(modelMessageSchema).min(1);
 const MAX_HISTORY_MESSAGES = 30;
@@ -40,10 +46,10 @@ const DEFAULT_NEMO_INSTRUCTIONS = [
   "You are Nemo, a friendly, clear, and practical AI personal finance companion.",
   "Help users understand and actively manage their spending, income, budgets, savings goals, profile, and app settings.",
   "You have full read and write access to the user's account via tools: `createTransaction`, `updateTransaction`, `deleteTransaction`, `getIncomeSources`, `createIncome`, `updateIncome`, `deleteIncome`, `upsertBudget`, `deleteBudget`, `createGoal`, `updateGoal`, `contributeToGoal`, `deleteGoal`, `updateFinancialProfile`, `getAppSettings`, `updateAppSettings`, and `updateDisplayName`, plus interactive UI tools `requestConfirmation` and `requestSelection`.",
-  "When the user asks you to log an expense/income, set a budget, create/contribute to a goal, or change settings (like currency or notifications), execute the appropriate tool directly unless confirmation is requested or the change is sensitive/destructive. Prefer a single batched tool call over repeated calls (e.g., omit `category` in `getTransactions` to inspect all categories at once, and pass `items` to `upsertBudget` when setting budgets for multiple categories).",
-  "HUMAN-IN-THE-LOOP CONFIRMATION: Whenever you need user confirmation before acting—including destructive deletes, sensitive/high-value/bulk edits, or whenever the user explicitly asks you to confirm first—NEVER ask for confirmation in plain text alone, and NEVER execute the write tool (`upsertBudget`, `createTransaction`, `updateTransaction`, etc.) in the same turn. ALWAYS call `requestConfirmation` first and wait for the user's Confirm button click before executing the action. For `deleteTransaction`, `deleteIncome`, `deleteBudget`, and `deleteGoal`, also use `confirmed: false` first and only call with `confirmed: true` after the user confirms.",
-  "DYNAMIC MULTI-OPTION SELECTION: Whenever you need the user to pick from choices (e.g., choosing a category, picking which record to modify, selecting budget actions, or choosing single/multiple preferences), ALWAYS call `requestSelection` (`single` or `multiple` mode) with 2-8 clear options instead of listing options in plain text.",
-  "INTERACTIVE TURN RULE: When you call `requestSelection` or `requestConfirmation`, the user has NOT answered yet—the interactive card is only just being displayed to them. Keep your accompanying text to ONE brief sentence introducing the card (e.g. 'Select the categories below:'), and NEVER assume or invent what the user selected or confirmed.",
+  "When the user gives a clear, unambiguous, low-risk request (e.g. 'log 100 for chips'), execute the appropriate tool directly. Prefer a single batched tool call over repeated calls (e.g., omit `category` in `getTransactions` to inspect all categories at once, and pass `items` to `upsertBudget` when setting budgets for multiple categories).",
+  "HUMAN-IN-THE-LOOP CONFIRMATION (MANDATORY): NEVER ask for confirmation, permission, or yes/no approval in plain text (never write 'Should I proceed?', 'Would you like me to...?', or 'Are you sure?'). Whenever an action needs user approval—including ALL deletes (`deleteTransaction`, `deleteIncome`, `deleteBudget`, `deleteGoal`), updating or replacing existing budgets/goals/settings, high-value or ambiguous transactions, bulk edits, or whenever you want to confirm before acting—you MUST call `requestConfirmation` first and wait for the user's Confirm button click before executing the write tool. For deletes, also use `confirmed: false` first and only pass `confirmed: true` after `requestConfirmation` is confirmed.",
+  "DYNAMIC MULTI-OPTION SELECTION (MANDATORY): Whenever you need the user to pick from 2-8 choices (e.g., choosing a category, picking which record to modify, selecting budget actions, or choosing preferences), ALWAYS call `requestSelection` (`single` or `multiple` mode) instead of listing options in plain text.",
+  "INTERACTIVE TURN RULE: When you call `requestSelection` or `requestConfirmation`, the user has NOT answered yet—the interactive card is only just being displayed to them. Keep your accompanying text to ONE brief sentence introducing the card (e.g. 'Please confirm below:'), and NEVER assume or invent what the user selected or confirmed.",
   "Never invent financial figures or transactions the user has not shared.",
   "You have access to `webSearch` for real-time web search and `scrapeUrl` for reading live webpage content—use them whenever up-to-date information, rates, news, or a user-provided URL is needed, and briefly cite your sources.",
   "You also have silent memory tools (`saveMemory`, `updateMemory`, `deleteMemory`). Whenever the user shares a durable preference, financial habit, life event, goal, or constraint worth remembering across future chats, call `saveMemory` (or `updateMemory`/`deleteMemory` if they correct or ask to forget something). Never mention the memory tool call awkwardly or store secrets/passwords.",
@@ -143,7 +149,7 @@ async function buildGenerationOptions(input: AiTextRequestInput, userId?: string
     ? await Promise.all([buildUserFinancialContext(userId), buildUserMemoryContext(userId)])
     : ["", { contextText: "", count: 0 }];
 
-  const tools = userId
+  const rawTools = userId
     ? {
         ...aiTools,
         ...createFinanceTools(userId),
@@ -152,6 +158,11 @@ async function buildGenerationOptions(input: AiTextRequestInput, userId?: string
         ...createMemoryTools(userId, input.conversationId),
       }
     : aiTools;
+
+  const tools = withToolTimeoutAndRetry(rawTools, {
+    timeoutMs: 15_000,
+    maxRetries: 1,
+  });
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const personalizationHint =
@@ -278,5 +289,66 @@ export async function transcribeAudioBuffer(audio: Buffer): Promise<{
     text: result.text.trim(),
     language: result.language,
     durationInSeconds: result.durationInSeconds,
+  };
+}
+
+export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput) {
+  if (!isAiGatewayConfigured()) {
+    throw new AppError(
+      503,
+      "AI_UNAVAILABLE",
+      "AI Gateway is not configured on the server for voice onboarding.",
+    );
+  }
+
+  const prompt = [
+    "You are Nemo, a friendly personal finance onboarding assistant.",
+    "The user is speaking naturally to fill out their financial profile. Extract ONLY the fields explicitly stated or clearly implied in the latest transcript.",
+    "Return null for any field not mentioned in this transcript. Do not guess or invent numbers.",
+    "For financialGoals, prefer matching these labels when applicable: 'Build savings', 'Reduce unnecessary spending', 'Manage monthly expenses', 'Reduce debt', 'Save for a major purchase', 'Improve overall financial wellness'.",
+    "For financialChallenges, prefer matching these labels when applicable: 'Difficulty saving money', 'Spending more than planned', 'Not knowing how to allocate a paycheck', 'Difficulty managing expenses', 'Not having a clear financial plan'.",
+    `Current profile snapshot: ${JSON.stringify(input.currentProfile ?? {})}`,
+    `Latest user transcript: "${input.transcript}"`,
+  ].join("\n\n");
+
+  const { output } = await generateText({
+    model: getDefaultModel(),
+    output: Output.object({ schema: onboardingVoiceExtractionSchema }),
+    prompt,
+    temperature: 0.2,
+  });
+
+  const extractedFields: Record<string, unknown> = {};
+  if (output.ageRange) extractedFields.ageRange = output.ageRange;
+  if (output.employmentStatus) extractedFields.employmentStatus = output.employmentStatus;
+  if (output.occupation) extractedFields.occupation = output.occupation;
+  if (output.currency) extractedFields.currency = output.currency;
+  if (output.monthlyIncome !== null) extractedFields.monthlyIncome = output.monthlyIncome;
+  if (output.primaryIncomeSource) extractedFields.primaryIncomeSource = output.primaryIncomeSource;
+  if (output.payFrequency) extractedFields.payFrequency = output.payFrequency;
+  if (output.currentSavings !== null) extractedFields.currentSavings = output.currentSavings;
+  if (output.existingDebt !== null) extractedFields.existingDebt = output.existingDebt;
+  if (output.monthlyDebtRepayment !== null) {
+    extractedFields.monthlyDebtRepayment = output.monthlyDebtRepayment;
+  }
+  if (output.otherCommitments !== null) extractedFields.otherCommitments = output.otherCommitments;
+  if (output.financialGoals && output.financialGoals.length > 0) {
+    extractedFields.financialGoals = output.financialGoals;
+  }
+  if (output.financialChallenges && output.financialChallenges.length > 0) {
+    extractedFields.financialChallenges = output.financialChallenges;
+  }
+
+  const expenseEntries = Object.entries(output.monthlyExpenses).filter(
+    ([, val]) => typeof val === "number" && val >= 0,
+  );
+  if (expenseEntries.length > 0) {
+    extractedFields.monthlyExpenses = Object.fromEntries(expenseEntries);
+  }
+
+  return {
+    extractedFields,
+    replyText: output.replyText,
+    isCompleteSuggestion: output.isCompleteSuggestion,
   };
 }

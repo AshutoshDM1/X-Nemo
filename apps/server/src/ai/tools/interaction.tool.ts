@@ -19,7 +19,7 @@ export function createInteractionTools() {
   return {
     requestConfirmation: tool({
       description:
-        "Show an interactive Confirm / Cancel card in the chat UI and wait for the user's decision. ALWAYS use this instead of asking for confirmation in plain text whenever an action needs user approval (e.g. deletes, high-value or sensitive updates, or when the user asks to confirm first).",
+        "Show an interactive Confirm / Cancel card in the chat UI and wait for the user's decision. MANDATORY: Call this instead of asking any yes/no or confirmation question in plain text (such as 'Are you sure?', 'Would you like me to proceed?', 'Should I go ahead?') whenever an action deletes data, modifies/replaces budgets or goals or settings, logs a high-value or ambiguous transaction, or whenever user approval is needed.",
       inputSchema: z.object({
         title: z
           .string()

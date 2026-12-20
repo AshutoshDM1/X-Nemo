@@ -26,6 +26,7 @@ export function DashboardScreen() {
     conversations,
     activeConversationId,
     isStreaming,
+    hasRunningTool,
     isLoadingHistory,
     isLoadingMessages,
     error,
@@ -83,9 +84,11 @@ export function DashboardScreen() {
 
   const firstName = user?.name?.trim().split(/\s+/)[0];
 
+  const isBusy = isStreaming || hasRunningTool;
+
   const handleSend = (textToSend?: string) => {
     const content = (textToSend ?? input).trim();
-    if (!content || isStreaming) return;
+    if (!content || isBusy) return;
 
     if (!textToSend) {
       setDraftInput("");
@@ -233,7 +236,7 @@ export function DashboardScreen() {
           onChangeText={setDraftInput}
           onSend={() => handleSend()}
           onStop={stopStreaming}
-          isStreaming={isStreaming}
+          isStreaming={isBusy}
           isRecording={isRecording}
           isTranscribing={isTranscribing}
           recordingSeconds={durationSec}

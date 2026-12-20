@@ -8,12 +8,13 @@ type BodyProps = {
   haloOpacity: SharedValue<number>;
   haloScale: SharedValue<number>;
   breath: SharedValue<number>;
+  audioPulse: SharedValue<number>;
 };
 
-export function Body({ haloOpacity, haloScale, breath }: BodyProps) {
+export function Body({ haloOpacity, haloScale, breath, audioPulse }: BodyProps) {
   const haloProps = useAnimatedProps(() => ({
-    r: 86 * haloScale.value + breath.value * 4,
-    opacity: haloOpacity.value + breath.value * 0.05,
+    r: 86 * haloScale.value + breath.value * 4 + audioPulse.value * 9,
+    opacity: Math.min(0.45, haloOpacity.value + breath.value * 0.05 + audioPulse.value * 0.16),
   }));
 
   return (

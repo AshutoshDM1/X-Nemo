@@ -12,13 +12,11 @@ import Svg from "react-native-svg";
 import { useBlinkAnimation } from "./animations/blink";
 import { useExpressionValues } from "./animations/expressions";
 import { useIdleMotion } from "./animations/idle";
-import { useSpeakingAnimation } from "./animations/speaking";
 import { Blush } from "./layers/Blush";
 import { Body } from "./layers/Body";
 import { Eyebrows } from "./layers/Eyebrows";
 import { Eyes } from "./layers/Eyes";
 import { Highlight } from "./layers/Highlight";
-import { Mouth } from "./layers/Mouth";
 import { MASCOT_EXPRESSIONS, MASCOT_VIEWBOX_SIZE } from "./mascot.config";
 import { useMascotStore } from "./mascot.store";
 import type { MascotProps, MascotState } from "./mascot.types";
@@ -64,7 +62,7 @@ export function Mascot({
 
   const { breath, shakeX } = useIdleMotion(activeState);
   const blinkScaleY = useBlinkAnimation(blinkEnabled);
-  const mouthOpenness = useSpeakingAnimation(activeState, audioLevel);
+  const audioPulse = useSharedValue(0);
   const {
     eyeScaleX,
     eyeScaleY,
@@ -79,6 +77,11 @@ export function Mascot({
     haloOpacity,
     haloScale,
   } = useExpressionValues(activeState);
+
+  useEffect(() => {
+    const target = activeState === "listening" ? Math.max(0, Math.min(1, audioLevel)) : 0;
+    audioPulse.value = withTiming(target, { duration: 110 });
+  }, [activeState, audioLevel, audioPulse]);
 
   const tapBounce = useSharedValue(1);
 
@@ -123,8 +126,9 @@ export function Mascot({
 
   const animatedContainerStyle = useAnimatedStyle(() => {
     const breathStretch = (breath.value - 0.5) * 0.035;
-    const scaleX = (bodyScale.value - breathStretch * 0.5) * tapBounce.value;
-    const scaleY = (bodyScale.value + breathStretch) * tapBounce.value;
+    const pulseBoost = audioPulse.value * 0.04;
+    const scaleX = (bodyScale.value - breathStretch * 0.5 + pulseBoost) * tapBounce.value;
+    const scaleY = (bodyScale.value + breathStretch + pulseBoost) * tapBounce.value;
 
     return {
       transform: [{ translateX: shakeX.value }, { scaleX }, { scaleY }],
@@ -143,7 +147,12 @@ export function Mascot({
           height={size}
           viewBox={`0 0 ${MASCOT_VIEWBOX_SIZE} ${MASCOT_VIEWBOX_SIZE}`}
         >
-          <Body haloOpacity={haloOpacity} haloScale={haloScale} breath={breath} />
+          <Body
+            haloOpacity={haloOpacity}
+            haloScale={haloScale}
+            breath={breath}
+            audioPulse={audioPulse}
+          />
           <Highlight />
           <Blush blushOpacity={blushOpacity} blushScale={blushScale} />
           <Eyebrows
@@ -159,7 +168,6 @@ export function Mascot({
             pupilOffsetX={pupilOffsetX}
             pupilOffsetY={pupilOffsetY}
           />
-          <Mouth mouthMode={expressionConfig.mouthMode} mouthOpenness={mouthOpenness} />
         </Svg>
       </Animated.View>
     </GestureDetector>

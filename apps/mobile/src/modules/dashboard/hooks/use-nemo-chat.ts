@@ -16,6 +16,7 @@ import {
 
 const SILENT_TOOLS = new Set(["saveMemory", "updateMemory", "deleteMemory"]);
 const MAX_CHAT_HISTORY_WINDOW = 30;
+const TOOL_INACTIVITY_TIMEOUT_MS = 22_000;
 
 function extractQueryOrTarget(input: unknown): string | undefined {
   if (!input || typeof input !== "object") return undefined;
@@ -156,6 +157,10 @@ export function useNemoChat(isAuthenticated: boolean) {
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  const hasRunningTool = messages.some((msg) =>
+    msg.toolSteps?.some((step) => step.status === "running"),
+  );
+
   const refreshConversations = useCallback(async () => {
     if (!isAuthenticated) {
       setConversations([]);
@@ -180,6 +185,21 @@ export function useNemoChat(isAuthenticated: boolean) {
     abortRef.current?.abort();
     abortRef.current = null;
     setIsStreaming(false);
+    setMessages((prev) =>
+      prev.map((msg) => {
+        if (!msg.toolSteps?.some((step) => step.status === "running")) {
+          return msg;
+        }
+        return {
+          ...msg,
+          toolSteps: msg.toolSteps.map((step) =>
+            step.status === "running"
+              ? { ...step, status: "error", errorText: "Stopped by user." }
+              : step,
+          ),
+        };
+      }),
+    );
   }, []);
 
   const resetChat = useCallback(() => {
@@ -233,7 +253,7 @@ export function useNemoChat(isAuthenticated: boolean) {
   const sendMessage = useCallback(
     async (rawText: string) => {
       const content = rawText.trim();
-      if (!content || isStreaming) return;
+      if (!content || isStreaming || hasRunningTool) return;
 
       const userMessage: ChatMessageItem = {
         id: `u-${Date.now()}`,
@@ -254,6 +274,16 @@ export function useNemoChat(isAuthenticated: boolean) {
 
       const controller = new AbortController();
       abortRef.current = controller;
+      let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+      let timedOut = false;
+
+      const resetInactivityTimer = () => {
+        if (inactivityTimer) clearTimeout(inactivityTimer);
+        inactivityTimer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, TOOL_INACTIVITY_TIMEOUT_MS);
+      };
 
       try {
         let targetConversationId = activeConversationId;
@@ -264,15 +294,18 @@ export function useNemoChat(isAuthenticated: boolean) {
         }
 
         let currentStep = 0;
+        resetInactivityTimer();
 
         await streamNemoChat({
           messages: nextHistory.slice(-MAX_CHAT_HISTORY_WINDOW),
           conversationId: targetConversationId,
           signal: controller.signal,
           onStepStart: () => {
+            resetInactivityTimer();
             currentStep += 1;
           },
           onToolStart: ({ toolCallId, toolName }) => {
+            resetInactivityTimer();
             if (SILENT_TOOLS.has(toolName)) return;
             setMessages((prev) =>
               prev.map((msg) =>
@@ -291,6 +324,7 @@ export function useNemoChat(isAuthenticated: boolean) {
             );
           },
           onToolInput: ({ toolCallId, toolName, input }) => {
+            resetInactivityTimer();
             if (SILENT_TOOLS.has(toolName)) return;
             const queryOrTarget = extractQueryOrTarget(input);
             setMessages((prev) =>
@@ -311,6 +345,7 @@ export function useNemoChat(isAuthenticated: boolean) {
             );
           },
           onToolOutput: ({ toolCallId, output }) => {
+            resetInactivityTimer();
             const details = extractOutputDetails(output);
             if (details.mutated) {
               void useFinanceStore.getState().refreshAll();
@@ -342,6 +377,7 @@ export function useNemoChat(isAuthenticated: boolean) {
             );
           },
           onToolError: ({ toolCallId, errorText }) => {
+            resetInactivityTimer();
             setMessages((prev) =>
               prev.map((msg) => {
                 if (msg.id !== assistantId) return msg;
@@ -361,6 +397,7 @@ export function useNemoChat(isAuthenticated: boolean) {
             );
           },
           onDelta: (delta) => {
+            resetInactivityTimer();
             setMessages((prev) =>
               prev.map((msg) =>
                 msg.id === assistantId ? { ...msg, text: msg.text + delta } : msg,
@@ -374,7 +411,9 @@ export function useNemoChat(isAuthenticated: boolean) {
         }
       } catch (err) {
         const isAbort = err instanceof Error && err.name === "AbortError";
-        if (!isAbort) {
+        if (timedOut) {
+          setError("A tool took too long to respond and timed out. Please try again.");
+        } else if (!isAbort) {
           setError(err instanceof Error ? err.message : "Failed to get response from Nemo.");
           setMessages((prev) =>
             prev.filter(
@@ -383,13 +422,41 @@ export function useNemoChat(isAuthenticated: boolean) {
           );
         }
       } finally {
+        if (inactivityTimer) clearTimeout(inactivityTimer);
+        setMessages((prev) =>
+          prev.map((msg) => {
+            if (msg.id !== assistantId) return msg;
+            if (!msg.toolSteps?.some((step) => step.status === "running")) return msg;
+            return {
+              ...msg,
+              toolSteps: msg.toolSteps.map((step) =>
+                step.status === "running"
+                  ? {
+                      ...step,
+                      status: "error",
+                      errorText: timedOut
+                        ? "Tool timed out."
+                        : "Tool did not complete before the response ended.",
+                    }
+                  : step,
+              ),
+            };
+          }),
+        );
         if (abortRef.current === controller) {
           abortRef.current = null;
         }
         setIsStreaming(false);
       }
     },
-    [activeConversationId, isAuthenticated, isStreaming, messages, refreshConversations],
+    [
+      activeConversationId,
+      hasRunningTool,
+      isAuthenticated,
+      isStreaming,
+      messages,
+      refreshConversations,
+    ],
   );
 
   const respondToConfirmation = useCallback(
@@ -466,6 +533,7 @@ export function useNemoChat(isAuthenticated: boolean) {
     conversations,
     activeConversationId,
     isStreaming,
+    hasRunningTool,
     isLoadingHistory,
     isLoadingMessages,
     error,

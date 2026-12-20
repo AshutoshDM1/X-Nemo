@@ -20,15 +20,6 @@ export type MascotProps = {
   onPress?: () => void;
 };
 
-export type MascotMouthMode =
-  | "none"
-  | "speaking"
-  | "happy"
-  | "sad"
-  | "surprised"
-  | "sleeping"
-  | "error";
-
 export type MascotEyeMode = "open" | "happy" | "sleeping" | "sad" | "error";
 
 export type MascotExpressionConfig = {
@@ -39,7 +30,6 @@ export type MascotExpressionConfig = {
   pupilOffsetY: number;
   blushOpacity: number;
   blushScale: number;
-  mouthMode: MascotMouthMode;
   eyebrowOpacity: number;
   eyebrowOffsetY: number;
   eyebrowTilt: number;

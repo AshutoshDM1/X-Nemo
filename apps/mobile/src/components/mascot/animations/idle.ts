@@ -34,11 +34,15 @@ export function useIdleMotion(state: MascotState) {
     const breathDuration =
       state === "sleeping"
         ? 2600
-        : state === "working" || state === "thinking"
-          ? 900
-          : state === "happy"
-            ? 550
-            : 1800;
+        : state === "speaking"
+          ? 650
+          : state === "working" || state === "thinking"
+            ? 900
+            : state === "listening"
+              ? 1100
+              : state === "happy"
+                ? 550
+                : 1800;
 
     breath.value = withRepeat(
       withSequence(

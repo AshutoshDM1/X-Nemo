@@ -7,6 +7,7 @@ export default function TabsLayout() {
       tabBar={(props) => <FloatingBottomNav {...props} />}
       screenOptions={{
         headerShown: false,
+        animation: "shift",
         sceneStyle: { backgroundColor: "#F8FAFC" },
       }}
     >

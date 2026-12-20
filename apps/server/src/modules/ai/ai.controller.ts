@@ -3,7 +3,14 @@ import { AppError } from "../../middleware/error-handler.js";
 import { getAuthSession } from "../../middleware/require-auth.js";
 import { getValidatedBody } from "../../middleware/validate.js";
 import type { AiTextRequestInput } from "./ai.schema.js";
-import { generateAiText, getAiStatus, streamAiChat, transcribeAudioBuffer } from "./ai.service.js";
+import {
+  extractVoiceOnboarding,
+  generateAiText,
+  getAiStatus,
+  streamAiChat,
+  transcribeAudioBuffer,
+} from "./ai.service.js";
+import type { OnboardingVoiceRequestInput } from "./onboarding-voice.schema.js";
 
 export function getAiHealth(_req: Request, res: Response): void {
   res.json(getAiStatus());
@@ -28,5 +35,12 @@ export async function transcribeAudioHandler(req: Request, res: Response): Promi
     throw new AppError(400, "BAD_REQUEST", "Audio file is required under field 'file'.");
   }
   const result = await transcribeAudioBuffer(req.file.buffer);
+  res.json(result);
+}
+
+export async function onboardingVoiceHandler(req: Request, res: Response): Promise<void> {
+  getAuthSession(req);
+  const input = getValidatedBody<OnboardingVoiceRequestInput>(req);
+  const result = await extractVoiceOnboarding(input);
   res.json(result);
 }

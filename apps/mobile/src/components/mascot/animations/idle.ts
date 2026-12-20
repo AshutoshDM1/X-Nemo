@@ -11,12 +11,10 @@ import type { MascotState } from "../mascot.types";
 
 export function useIdleMotion(state: MascotState) {
   const breath = useSharedValue(0);
-  const floatY = useSharedValue(0);
   const shakeX = useSharedValue(0);
 
   useEffect(() => {
     cancelAnimation(breath);
-    cancelAnimation(floatY);
     cancelAnimation(shakeX);
 
     if (state === "error") {
@@ -28,7 +26,6 @@ export function useIdleMotion(state: MascotState) {
         withTiming(0, { duration: 70 }),
       );
       breath.value = withTiming(0, { duration: 250 });
-      floatY.value = withTiming(0, { duration: 250 });
       return;
     }
 
@@ -52,22 +49,11 @@ export function useIdleMotion(state: MascotState) {
       false,
     );
 
-    const floatDuration = state === "happy" ? 480 : state === "sleeping" ? 2800 : 2100;
-    floatY.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: floatDuration, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: floatDuration, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-
     return () => {
       cancelAnimation(breath);
-      cancelAnimation(floatY);
       cancelAnimation(shakeX);
     };
-  }, [breath, floatY, shakeX, state]);
+  }, [breath, shakeX, state]);
 
-  return { breath, floatY, shakeX };
+  return { breath, shakeX };
 }

@@ -13,6 +13,8 @@ export type MascotState =
 export type MascotProps = {
   size?: number;
   state?: MascotState;
+  cycleStates?: readonly MascotState[];
+  cycleIntervalMs?: number;
   audioLevel?: number;
   interactive?: boolean;
   onPress?: () => void;

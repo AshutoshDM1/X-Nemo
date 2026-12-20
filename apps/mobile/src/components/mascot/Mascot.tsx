@@ -26,6 +26,8 @@ import type { MascotProps, MascotState } from "./mascot.types";
 export function Mascot({
   size = 180,
   state: propState,
+  cycleStates,
+  cycleIntervalMs = 3000,
   audioLevel: propAudioLevel,
   interactive = true,
   onPress,
@@ -34,17 +36,33 @@ export function Mascot({
   const storeAudioLevel = useMascotStore((s) => s.audioLevel);
   const touchStore = useMascotStore((s) => s.touch);
 
+  const [cycleIndex, setCycleIndex] = useState(0);
   const [reactionState, setReactionState] = useState<MascotState | null>(null);
   const reactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const baseState = propState ?? storeState;
+  const hasCycle = Boolean(cycleStates && cycleStates.length > 0);
+  useEffect(() => {
+    if (!cycleStates || cycleStates.length <= 1) {
+      setCycleIndex(0);
+      return;
+    }
+    setCycleIndex(0);
+    const interval = setInterval(() => {
+      setCycleIndex((prev) => (prev + 1) % cycleStates.length);
+    }, cycleIntervalMs);
+    return () => clearInterval(interval);
+  }, [cycleIntervalMs, cycleStates]);
+
+  const cycledState =
+    hasCycle && cycleStates ? cycleStates[cycleIndex % cycleStates.length] : undefined;
+  const baseState = cycledState ?? propState ?? storeState;
   const activeState = reactionState ?? baseState;
   const audioLevel = propAudioLevel ?? storeAudioLevel;
 
   const expressionConfig = MASCOT_EXPRESSIONS[activeState];
   const blinkEnabled = expressionConfig.eyeMode === "open" || expressionConfig.eyeMode === "sad";
 
-  const { breath, floatY, shakeX } = useIdleMotion(activeState);
+  const { breath, shakeX } = useIdleMotion(activeState);
   const blinkScaleY = useBlinkAnimation(blinkEnabled);
   const mouthOpenness = useSpeakingAnimation(activeState, audioLevel);
   const {
@@ -107,10 +125,9 @@ export function Mascot({
     const breathStretch = (breath.value - 0.5) * 0.035;
     const scaleX = (bodyScale.value - breathStretch * 0.5) * tapBounce.value;
     const scaleY = (bodyScale.value + breathStretch) * tapBounce.value;
-    const translateY = (floatY.value - 0.5) * -6;
 
     return {
-      transform: [{ translateX: shakeX.value }, { translateY }, { scaleX }, { scaleY }],
+      transform: [{ translateX: shakeX.value }, { scaleX }, { scaleY }],
     };
   });
 

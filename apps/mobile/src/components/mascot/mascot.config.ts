@@ -3,11 +3,11 @@ import type { MascotExpressionConfig, MascotState } from "./mascot.types";
 export const MASCOT_VIEWBOX_SIZE = 200;
 
 export const MASCOT_COLORS = {
-  bodyHighlight: "#7CD7FF",
-  bodyMid: "#1A7BFF",
-  bodyDeep: "#0044E6",
-  bodyRim: "#002DB3",
-  halo: "#3B82F6",
+  bodyHighlight: "#A8E6FF",
+  bodyMid: "#5FA3FF",
+  bodyDeep: "#3B7BF2",
+  bodyRim: "#2859CC",
+  halo: "#70A7FA",
   eyeBase: "#2D1710",
   eyeWarm: "#4A2619",
   catchlight: "#FFFFFF",

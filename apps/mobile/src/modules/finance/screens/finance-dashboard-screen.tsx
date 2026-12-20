@@ -1,14 +1,23 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { Avatar, Button, Card, Chip, Separator, Spinner } from "heroui-native";
+import { Avatar, Button, Chip, PressableFeedback, Spinner } from "heroui-native";
 import { useCallback } from "react";
-import { RefreshControl, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowDownLeft, ArrowUpRight, FaceScanCircle, Plus } from "reicon-react-native";
+import {
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Bell,
+  Card as CardIcon,
+  Plus,
+} from "reicon-react-native";
 import { Mascot, type MascotState } from "@/components/mascot";
-import { BrandLockup, useAuth } from "@/modules/auth";
+import { useAuth } from "@/modules/auth";
+import { useNotificationsStore } from "@/modules/notifications";
+import { getCategoryBadge } from "@/modules/transactions/utils/formatters";
 import { useFinanceStore } from "../store/finance.store";
 
-const CATEGORY_COLORS = ["#0047FF", "#4F46E5", "#059669", "#D97706", "#DB2777", "#7C3AED"];
+const CATEGORY_COLORS = ["#111827", "#374151", "#6B7280", "#9CA3AF", "#D1D5DB"];
 
 function formatMoney(amount: number, currency = "USD"): string {
   const symbol =
@@ -20,76 +29,81 @@ function formatMoney(amount: number, currency = "USD"): string {
   return amount < 0 ? `-${symbol}${abs}` : `${symbol}${abs}`;
 }
 
-function formatDateShort(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
 export function FinanceDashboardScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { summary, insights, isLoading, refreshSummary } = useFinanceStore();
+  const { unreadCount, refreshNotifications } = useNotificationsStore();
 
   useFocusEffect(
     useCallback(() => {
       void refreshSummary();
-    }, [refreshSummary]),
+      void refreshNotifications();
+    }, [refreshNotifications, refreshSummary]),
   );
 
-  const firstName = user?.name?.trim().split(/\s+/)[0] || "Your";
+  const firstName = user?.name?.trim().split(/\s+/)[0] || "N";
+  const initials =
+    user?.name
+      ?.trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || firstName.charAt(0).toUpperCase();
   const currency = summary?.currency ?? "USD";
 
   const overallBudget = summary?.budgetStatus.find((b) => b.category === "overall");
   const isOverAnyBudget = summary?.budgetStatus.some((b) => b.isOverBudget) ?? false;
+  const primaryInsight = insights[0];
+  const topSpend = summary?.expenseBreakdown[0];
+  const canSaveAmount = Math.max(0, summary?.availableBalance ?? 0);
 
   const mascotState: MascotState =
     !summary || (summary.availableBalance >= 0 && !isOverAnyBudget) ? "happy" : "surprised";
 
   const nemoBannerText = isOverAnyBudget
-    ? "You've crossed a monthly budget limit. Tap to ask Nemo how to rebalance."
+    ? "You've crossed a monthly budget limit. Ask Nemo how to rebalance."
     : summary && summary.availableBalance > 0
-      ? `You have ${formatMoney(summary.availableBalance, currency)} left this month. Ask Nemo how to allocate it!`
-      : "Ask Nemo AI to review your spending, budgets, and savings goals in real time.";
-
-  const dataModeLabel =
-    summary?.dataMode === "actual"
-      ? "Actual Data"
-      : summary?.dataMode === "estimated"
-        ? "Estimated"
-        : "Actual + Est.";
+      ? `You have ${formatMoney(summary.availableBalance, currency)} left this month!`
+      : "Ask Nemo AI to review your spending, budgets & goals.";
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#F8FAFC" }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top"]}>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 104 }}
+        contentContainerStyle={{ paddingBottom: 108 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={isLoading && Boolean(summary)} onRefresh={refreshSummary} />
         }
       >
-        {/* Top Bar */}
-        <View className="flex-row items-center justify-between px-5 pt-2 pb-4">
-          <View className="flex-row items-center gap-2">
-            <BrandLockup size="md" />
-            <Text className="font-sans text-[20px] font-bold tracking-tight text-[#111827]">
-              Nemo
-            </Text>
-          </View>
-
-          <Button
-            variant="primary"
-            size="sm"
-            onPress={() => router.push("/ai")}
-            accessibilityLabel="Ask AI"
-            className="h-9 rounded-full bg-[#0047FF] px-3.5"
+        {/* Top Bar (empty left, notification + profile right) */}
+        <View className="flex-row items-center justify-end gap-2.5 px-5 pt-2 pb-2">
+          <Pressable
+            onPress={() => router.push("/notifications")}
+            accessibilityRole="button"
+            accessibilityLabel="Notifications"
+            className="relative h-10 w-10 items-center justify-center rounded-full bg-[#F3F4F6] active:opacity-75"
           >
-            <FaceScanCircle size={17} color="#FFFFFF" weight="Filled" />
-            <Button.Label className="font-sans text-[13px] font-semibold text-white">
-              Ask AI
-            </Button.Label>
-          </Button>
+            <Bell size={18} color="#111827" />
+            {unreadCount > 0 ? (
+              <View className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full border border-white bg-[#EB3B3B]" />
+            ) : null}
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push("/profile")}
+            accessibilityRole="button"
+            accessibilityLabel="Profile"
+            className="active:opacity-80"
+          >
+            <Avatar size="sm" alt={user?.name ?? "Profile"} className="h-10 w-10 bg-[#F3BAFF]">
+              {user?.image ? <Avatar.Image source={{ uri: user.image }} /> : null}
+              <Avatar.Fallback>
+                <Text className="font-sans text-[13px] font-bold text-[#111827]">{initials}</Text>
+              </Avatar.Fallback>
+            </Avatar>
+          </Pressable>
         </View>
 
         {isLoading && !summary ? (
@@ -100,445 +114,539 @@ export function FinanceDashboardScreen() {
             </Text>
           </View>
         ) : (
-          <>
-            {/* Hero Financial Position */}
-            <View className="items-center px-5 pt-1 pb-5">
-              <View className="flex-row items-center gap-2">
-                <Text className="font-sans text-[13px] font-medium text-[#6B7280]">
-                  {`${firstName}'s available balance`}
-                </Text>
-                <Chip
-                  size="sm"
-                  variant="soft"
-                  className={`rounded-full px-2.5 py-0.5 ${
-                    summary?.dataMode === "actual" ? "bg-[#D1FAE5]" : "bg-[#EEF2FF]"
-                  }`}
-                >
-                  <Chip.Label
-                    className={`font-sans text-[10px] font-semibold ${
-                      summary?.dataMode === "actual" ? "text-[#059669]" : "text-[#0047FF]"
+          <View className="gap-5 px-5">
+            {/* Hero Balance + Mascot Section */}
+            <View className="gap-3 pt-1">
+              <View className="relative flex-row items-end justify-between">
+                <View className="flex-1 gap-1.5 pr-2 pb-2">
+                  <Text className="font-sans text-[14px] font-medium text-[#6B7280]">
+                    Available balance
+                  </Text>
+                  <Text
+                    className={`font-sans text-[34px] font-bold tracking-tight ${
+                      (summary?.availableBalance ?? 0) < 0 ? "text-[#DC2626]" : "text-[#111827]"
                     }`}
+                    numberOfLines={1}
                   >
-                    {dataModeLabel}
-                  </Chip.Label>
-                </Chip>
+                    {formatMoney(summary?.availableBalance ?? 0, currency)}
+                  </Text>
+                  <View className="self-start rounded-full bg-[#F3F4F6] px-3 py-1">
+                    <Text className="font-sans text-[11.5px] font-medium text-[#374151]">
+                      Savings {formatMoney(summary?.currentSavings ?? 0, currency)}
+                      {summary?.existingDebt
+                        ? ` · Debt ${formatMoney(summary.existingDebt, currency)}`
+                        : ""}
+                    </Text>
+                  </View>
+                </View>
+
+                <View className="relative items-center justify-end pb-1">
+                  <View className="absolute right-0 bottom-0 h-11 w-24 rounded-tl-full bg-[#DCEBFF]" />
+                  <Mascot size={78} state={mascotState} interactive />
+                </View>
               </View>
 
-              <Text
-                className={`font-sans mt-1.5 text-[38px] font-bold tracking-tight ${
-                  (summary?.availableBalance ?? 0) < 0 ? "text-[#DC2626]" : "text-[#111827]"
-                }`}
+              {/* Nemo Cashflow Banner */}
+              <PressableFeedback
+                onPress={() => router.push("/ai")}
+                className="overflow-hidden rounded-3xl bg-[#DCEBFF] px-4 py-3"
               >
-                {formatMoney(summary?.availableBalance ?? 0, currency)}
-              </Text>
+                <PressableFeedback.Highlight />
+                <View className="flex-row items-center gap-3">
+                  <Mascot size={42} state={mascotState} interactive={false} />
+                  <View className="h-8 w-px bg-[#BFDBFE]" />
+                  <Text
+                    className="font-sans flex-1 text-[13px] font-semibold leading-4 text-[#111827]"
+                    numberOfLines={2}
+                  >
+                    {nemoBannerText}
+                  </Text>
+                  <View className="h-9 w-9 items-center justify-center rounded-full bg-white">
+                    <ArrowRight size={16} color="#111827" />
+                  </View>
+                </View>
+              </PressableFeedback>
+            </View>
 
-              <Chip
-                size="sm"
-                variant="soft"
-                className="mt-2 rounded-full bg-[#E5E7EB]/70 px-3 py-1"
-              >
-                <Chip.Label className="font-sans text-[12px] font-medium text-[#4B5563]">
-                  Savings {formatMoney(summary?.currentSavings ?? 0, currency)}
-                  {summary?.existingDebt
-                    ? ` · Debt ${formatMoney(summary.existingDebt, currency)}`
-                    : ""}
-                </Chip.Label>
-              </Chip>
-
-              {/* Income vs Expenses Tiles */}
-              <View className="mt-5 w-full flex-row gap-3">
-                <Card
-                  variant="default"
-                  style={{ shadowOpacity: 0, elevation: 0 }}
-                  className="flex-1 rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
+            {/* 2-Card Pastel Spend & Income Bento + Pill Actions */}
+            <View className="gap-3">
+              <View className="flex-row gap-3">
+                <PressableFeedback
+                  onPress={() => router.push("/transactions")}
+                  className="relative flex-1 overflow-hidden rounded-3xl bg-[#F6C8FF] px-4 py-4"
                 >
-                  <Card.Body className="gap-1 p-3.5">
-                    <View className="flex-row items-center gap-1.5">
-                      <View className="h-6 w-6 items-center justify-center rounded-full bg-[#D1FAE5]">
-                        <ArrowDownLeft size={13} color="#059669" />
-                      </View>
-                      <Text className="font-sans text-[12px] text-[#6B7280]">Monthly Income</Text>
-                    </View>
-                    <Text className="font-sans mt-1 text-[18px] font-bold text-[#111827]">
-                      {formatMoney(summary?.totalMonthlyIncome ?? 0, currency)}
+                  <PressableFeedback.Highlight />
+                  <View className="gap-1.5">
+                    <ArrowUpRight size={18} color="#111827" />
+                    <Text className="font-sans mt-1 text-[12px] font-medium text-[#1F2937]/80">
+                      Monthly Spend
                     </Text>
-                  </Card.Body>
-                </Card>
-
-                <Card
-                  variant="default"
-                  style={{ shadowOpacity: 0, elevation: 0 }}
-                  className="flex-1 rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
-                >
-                  <Card.Body className="gap-1 p-3.5">
-                    <View className="flex-row items-center gap-1.5">
-                      <View className="h-6 w-6 items-center justify-center rounded-full bg-[#FEE2E2]">
-                        <ArrowUpRight size={13} color="#DC2626" />
-                      </View>
-                      <Text className="font-sans text-[12px] text-[#6B7280]">Monthly Spend</Text>
-                    </View>
-                    <Text className="font-sans mt-1 text-[18px] font-bold text-[#111827]">
+                    <Text
+                      className="font-sans text-[22px] font-bold tracking-tight text-[#111827]"
+                      numberOfLines={1}
+                    >
                       {formatMoney(summary?.totalMonthlyExpenses ?? 0, currency)}
                     </Text>
-                  </Card.Body>
-                </Card>
+                  </View>
+                  <View
+                    pointerEvents="none"
+                    className="mt-3 flex-row items-end justify-end gap-1.5 opacity-60"
+                  >
+                    <View className="h-4 w-3 rounded-t-md bg-[#E694F7]" />
+                    <View className="h-7 w-3 rounded-t-md bg-[#E694F7]" />
+                    <View className="h-10 w-3 rounded-t-md bg-[#DC7DF2]" />
+                    <View className="h-8 w-3 rounded-t-md bg-[#E694F7]" />
+                  </View>
+                </PressableFeedback>
+
+                <PressableFeedback
+                  onPress={() => router.push("/transactions")}
+                  className="relative flex-1 overflow-hidden rounded-3xl bg-[#C2F7D9] px-4 py-4"
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="gap-1.5">
+                    <ArrowDownLeft size={18} color="#111827" />
+                    <Text className="font-sans mt-1 text-[12px] font-medium text-[#1F2937]/80">
+                      Monthly Income
+                    </Text>
+                    <Text
+                      className="font-sans text-[22px] font-bold tracking-tight text-[#111827]"
+                      numberOfLines={1}
+                    >
+                      {formatMoney(summary?.totalMonthlyIncome ?? 0, currency)}
+                    </Text>
+                  </View>
+                  <View
+                    pointerEvents="none"
+                    className="mt-3 flex-row items-end justify-end gap-1.5 opacity-60"
+                  >
+                    <View className="h-4 w-3 rounded-t-md bg-[#8BE7B4]" />
+                    <View className="h-7 w-3 rounded-t-md bg-[#8BE7B4]" />
+                    <View className="h-10 w-3 rounded-t-md bg-[#6ADBA0]" />
+                  </View>
+                </PressableFeedback>
               </View>
 
-              {/* Quick Actions */}
-              <View className="mt-3 w-full flex-row gap-3">
+              <View className="flex-row gap-2.5">
                 <Button
-                  variant="outline"
-                  size="md"
+                  variant="primary"
+                  size="lg"
                   onPress={() => router.push("/transactions")}
-                  className="h-11 flex-1 rounded-full border-[#E5E7EB] bg-white"
+                  className="h-12 flex-1 rounded-full bg-[#111827] px-3"
                 >
-                  <Plus size={16} color="#111827" />
-                  <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
+                  <Plus size={16} color="#FFFFFF" />
+                  <Button.Label
+                    numberOfLines={1}
+                    className="font-sans text-[13px] font-semibold text-white"
+                  >
                     Log Expense
                   </Button.Label>
                 </Button>
 
                 <Button
-                  variant="outline"
-                  size="md"
+                  variant="secondary"
+                  size="lg"
                   onPress={() => router.push("/transactions")}
-                  className="h-11 flex-1 rounded-full border-[#E5E7EB] bg-white"
+                  className="h-12 flex-1 rounded-full bg-[#F5F5F7] px-3"
                 >
-                  <Plus size={16} color="#059669" />
-                  <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
+                  <Plus size={16} color="#111827" />
+                  <Button.Label
+                    numberOfLines={1}
+                    className="font-sans text-[13px] font-semibold text-[#111827]"
+                  >
                     Add Income
                   </Button.Label>
                 </Button>
               </View>
             </View>
 
-            <View className="gap-4 px-5">
-              {/* Nemo Insights Card */}
-              <Card
-                variant="default"
-                style={{ shadowOpacity: 0, elevation: 0 }}
-                className="overflow-hidden rounded-2xl border-0 bg-[#0047FF] shadow-none"
-              >
-                <Card.Body className="flex-row items-center justify-between gap-3 p-4">
-                  <View className="flex-1 gap-1">
-                    <Text className="font-sans text-[15px] font-bold text-white">
-                      Nemo Cashflow Companion
-                    </Text>
-                    <Text className="font-sans text-[12px] leading-4 text-[#DBEAFE]">
-                      {nemoBannerText}
-                    </Text>
-                  </View>
-                  <Mascot size={54} state={mascotState} onPress={() => router.push("/ai")} />
-                </Card.Body>
-              </Card>
+            {/* Recent Activity */}
+            <View className="gap-3">
+              <View className="flex-row items-center justify-between">
+                <Text className="font-sans text-[20px] font-bold tracking-tight text-[#111827]">
+                  Recent activity
+                </Text>
 
-              {/* Personalized Financial Insights */}
-              {insights.length > 0 ? (
-                <Card
-                  variant="default"
-                  style={{ shadowOpacity: 0, elevation: 0 }}
-                  className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => router.push("/transactions")}
+                  className="h-8 rounded-full bg-[#F5F5F7] px-3"
                 >
-                  <Card.Body className="gap-3 p-4">
-                    <Text className="font-sans text-[15px] font-bold text-[#111827]">
-                      Personalized Insights
-                    </Text>
-                    <View className="gap-2.5">
-                      {insights.map((insight) => {
-                        const badgeBg =
-                          insight.tone === "warning"
-                            ? "bg-[#FEF2F2] border-[#FECACA]"
-                            : insight.tone === "positive"
-                              ? "bg-[#ECFDF5] border-[#A7F3D0]"
-                              : "bg-[#EFF6FF] border-[#DBEAFE]";
-                        const titleColor =
-                          insight.tone === "warning"
-                            ? "text-[#DC2626]"
-                            : insight.tone === "positive"
-                              ? "text-[#059669]"
-                              : "text-[#0047FF]";
-                        return (
-                          <Pressable
-                            key={insight.id}
-                            onPress={() =>
-                              router.push({
-                                pathname: "/ai",
-                                params: { prompt: insight.prompt },
-                              })
-                            }
-                            className={`rounded-xl border p-3 ${badgeBg}`}
-                          >
-                            <View className="flex-row items-center justify-between">
-                              <Text className={`font-sans text-[13px] font-bold ${titleColor}`}>
-                                {insight.title}
-                              </Text>
-                              <Text className="font-sans text-[11px] font-semibold text-[#4B5563]">
-                                Ask Nemo →
+                  <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
+                    View all
+                  </Button.Label>
+                  <ArrowRight size={14} color="#111827" />
+                </Button>
+              </View>
+
+              {summary && summary.recentTransactions.length > 0 ? (
+                <View className="gap-2.5">
+                  {summary.recentTransactions.map((tx, index) => {
+                    const isIncome = tx.type === "income";
+                    const badge = getCategoryBadge(tx.category, isIncome, index);
+                    return (
+                      <PressableFeedback
+                        key={tx.id}
+                        onPress={() => router.push("/transactions")}
+                        className="overflow-hidden rounded-[22px] bg-[#F5F5F7] px-3 py-2.5"
+                      >
+                        <PressableFeedback.Highlight />
+                        <View className="flex-row items-center justify-between gap-3 pr-1.5">
+                          <View className="flex-1 flex-row items-center gap-3">
+                            <View
+                              style={{ backgroundColor: badge.bgColor }}
+                              className="h-11 w-11 items-center justify-center rounded-2xl"
+                            >
+                              {badge.icon}
+                            </View>
+                            <View className="flex-1">
+                              <View className="flex-row items-center gap-1.5">
+                                <Text
+                                  numberOfLines={1}
+                                  className="font-sans text-[15px] font-semibold text-[#111827]"
+                                >
+                                  {tx.description}
+                                </Text>
+                                {tx.isEstimated ? (
+                                  <Chip
+                                    size="sm"
+                                    variant="soft"
+                                    className="rounded-full bg-white px-1.5 py-0"
+                                  >
+                                    <Chip.Label className="font-sans text-[9px] font-medium text-[#6B7280]">
+                                      Est.
+                                    </Chip.Label>
+                                  </Chip>
+                                ) : null}
+                              </View>
+                              <Text
+                                numberOfLines={1}
+                                className="font-sans text-[12px] capitalize text-[#6B7280]"
+                              >
+                                {tx.category}
                               </Text>
                             </View>
-                            <Text className="font-sans mt-1 text-[12px] leading-4 text-[#374151]">
-                              {insight.description}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </Card.Body>
-                </Card>
-              ) : null}
+                          </View>
 
-              {/* Monthly Budget Progress */}
-              <Card
-                variant="default"
-                style={{ shadowOpacity: 0, elevation: 0 }}
-                className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
-              >
-                <Card.Body className="gap-3 p-4">
-                  <View className="flex-row items-center justify-between">
-                    <Text className="font-sans text-[15px] font-bold text-[#111827]">
-                      Monthly Budget
-                    </Text>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => router.push("/transactions")}
-                      className="h-7 px-2"
-                    >
-                      <Button.Label className="font-sans text-[12px] font-medium text-[#0047FF]">
-                        {overallBudget ? "Manage" : "Set budget"}
-                      </Button.Label>
-                    </Button>
-                  </View>
+                          <Text
+                            className={`font-sans text-[15px] font-bold ${
+                              isIncome ? "text-[#10B981]" : "text-[#111827]"
+                            }`}
+                          >
+                            {isIncome ? "+" : "-"}
+                            {formatMoney(tx.amount, currency)}
+                          </Text>
+                        </View>
+                      </PressableFeedback>
+                    );
+                  })}
+                </View>
+              ) : (
+                <View className="rounded-2xl bg-[#F5F5F7] p-4">
+                  <Text className="font-sans text-[13px] text-[#6B7280]">
+                    No transactions recorded yet. Log an expense or import a bank statement.
+                  </Text>
+                </View>
+              )}
+            </View>
 
-                  {overallBudget ? (
-                    <View className="gap-2">
-                      <View className="flex-row items-center justify-between">
-                        <Text className="font-sans text-[13px] text-[#4B5563]">
-                          {formatMoney(overallBudget.spent, currency)} spent of{" "}
-                          {formatMoney(overallBudget.monthlyLimit, currency)}
-                        </Text>
+            {/* Personalized Insights & Monthly Budget */}
+            <View className="gap-3">
+              {/* Highlight Insight Banner */}
+              {primaryInsight || overallBudget ? (
+                <PressableFeedback
+                  onPress={() =>
+                    router.push({
+                      pathname: "/ai",
+                      params: {
+                        prompt:
+                          primaryInsight?.prompt ?? "How can I stay within my monthly budget?",
+                      },
+                    })
+                  }
+                  className={`overflow-hidden rounded-3xl px-4 py-4 ${
+                    primaryInsight?.tone === "warning" || isOverAnyBudget
+                      ? "bg-[#FFD5E0]"
+                      : primaryInsight?.tone === "positive"
+                        ? "bg-[#CCF4DC]"
+                        : "bg-[#D6E7FF]"
+                  }`}
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="flex-row items-center justify-between gap-3">
+                    <View className="flex-1 gap-1.5">
+                      <Text className="font-sans text-[18px] font-bold leading-6 text-[#111827]">
+                        {primaryInsight?.title ??
+                          (isOverAnyBudget
+                            ? "Approaching monthly limit"
+                            : "Monthly pace looks good")}
+                      </Text>
+                      <View
+                        className={`self-start rounded-full px-2.5 py-1 ${
+                          primaryInsight?.tone === "warning" || isOverAnyBudget
+                            ? "bg-[#FFC4D4]"
+                            : primaryInsight?.tone === "positive"
+                              ? "bg-[#B5EFCF]"
+                              : "bg-[#C2DBFF]"
+                        }`}
+                      >
                         <Text
-                          className={`font-sans text-[12px] font-semibold ${
-                            overallBudget.isOverBudget ? "text-[#DC2626]" : "text-[#059669]"
+                          className={`font-sans text-[11px] font-semibold ${
+                            primaryInsight?.tone === "warning" || isOverAnyBudget
+                              ? "text-[#BE123C]"
+                              : primaryInsight?.tone === "positive"
+                                ? "text-[#047857]"
+                                : "text-[#1D4ED8]"
                           }`}
                         >
-                          {overallBudget.percent}%
+                          {overallBudget
+                            ? `${overallBudget.percent}% used · ${formatMoney(Math.max(0, overallBudget.remaining), currency)} left`
+                            : primaryInsight?.description}
                         </Text>
                       </View>
-                      <View className="h-2.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                    </View>
+
+                    <View pointerEvents="none" className="flex-row items-end gap-1.5 pt-2">
+                      <View
+                        className={`h-5 w-4 rounded-md ${
+                          primaryInsight?.tone === "warning" || isOverAnyBudget
+                            ? "bg-[#FDA4AF]"
+                            : "bg-[#93C5FD]"
+                        }`}
+                      />
+                      <View
+                        className={`h-8 w-4 rounded-md ${
+                          primaryInsight?.tone === "warning" || isOverAnyBudget
+                            ? "bg-[#FB7185]"
+                            : "bg-[#60A5FA]"
+                        }`}
+                      />
+                      <View
+                        className={`h-12 w-4 rounded-md ${
+                          primaryInsight?.tone === "warning" || isOverAnyBudget
+                            ? "bg-[#EF4444]"
+                            : "bg-[#2563EB]"
+                        }`}
+                      />
+                    </View>
+                  </View>
+                </PressableFeedback>
+              ) : null}
+
+              {/* Top Spend & Can Save 2-Column Cards */}
+              <View className="flex-row gap-3">
+                <PressableFeedback
+                  onPress={() => router.push("/transactions")}
+                  className="flex-1 overflow-hidden rounded-3xl bg-[#D6E7FF] px-4 py-4"
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="gap-0.5">
+                    <Text className="font-sans text-[12px] font-medium text-[#6B7280]">
+                      Top spend
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                      className="font-sans text-[17px] font-bold capitalize text-[#111827]"
+                    >
+                      {topSpend ? topSpend.category : "None"}
+                    </Text>
+                    <Text className="font-sans text-[11.5px] text-[#6B7280]">
+                      {topSpend
+                        ? `${formatMoney(topSpend.amount, currency)} · ${topSpend.percentage}%`
+                        : "No spend yet"}
+                    </Text>
+                  </View>
+                </PressableFeedback>
+
+                <PressableFeedback
+                  onPress={() =>
+                    router.push({
+                      pathname: "/ai",
+                      params: { prompt: "How should I allocate my remaining monthly savings?" },
+                    })
+                  }
+                  className="flex-1 overflow-hidden rounded-3xl bg-[#CCF4DC] px-4 py-4"
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="gap-0.5">
+                    <Text className="font-sans text-[12px] font-medium text-[#6B7280]">
+                      Can save
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                      className="font-sans text-[18px] font-bold text-[#111827]"
+                    >
+                      {formatMoney(canSaveAmount, currency)}
+                    </Text>
+                  </View>
+                </PressableFeedback>
+              </View>
+
+              {/* Monthly Budget Progress */}
+              <View className="gap-3.5 rounded-3xl bg-[#EAEAEF] p-5">
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1 flex-row items-center gap-2.5">
+                    <View className="h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white">
+                      <CardIcon size={17} color="#111827" />
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      className="flex-1 font-sans text-[17px] font-bold text-[#111827]"
+                    >
+                      Monthly Budget
+                    </Text>
+                  </View>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onPress={() => router.push("/transactions")}
+                    className="h-8 shrink-0 rounded-full bg-[#111827] px-3.5"
+                  >
+                    <Button.Label
+                      numberOfLines={1}
+                      className="font-sans text-[12px] font-semibold text-white"
+                    >
+                      {overallBudget ? "Manage" : "Set budget"}
+                    </Button.Label>
+                    <ArrowRight size={13} color="#FFFFFF" />
+                  </Button>
+                </View>
+
+                {overallBudget ? (
+                  <View className="gap-2">
+                    <View className="h-2.5 w-full overflow-hidden rounded-full bg-white">
+                      <View
+                        style={{
+                          width: `${Math.min(overallBudget.percent, 100)}%`,
+                          backgroundColor: overallBudget.isOverBudget ? "#EB3B3B" : "#111827",
+                        }}
+                        className="h-full rounded-full"
+                      />
+                    </View>
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Text className="font-sans text-[12.5px] font-medium text-[#4B5563]">
+                        {formatMoney(overallBudget.spent, currency)} /{" "}
+                        {formatMoney(overallBudget.monthlyLimit, currency)}
+                      </Text>
+                      <Text
+                        className={`font-sans text-[12.5px] font-bold ${
+                          overallBudget.isOverBudget ? "text-[#DC2626]" : "text-[#111827]"
+                        }`}
+                      >
+                        {overallBudget.percent}%
+                      </Text>
+                    </View>
+                  </View>
+                ) : (
+                  <Text className="font-sans text-[13px] leading-5 text-[#6B7280]">
+                    No monthly budget set yet. Tap Set budget to track spending limits.
+                  </Text>
+                )}
+              </View>
+            </View>
+
+            {/* Expense Breakdown */}
+            {summary && summary.expenseBreakdown.length > 0 ? (
+              <View className="gap-3.5 rounded-3xl bg-[#F5F5F7] p-5">
+                <Text className="font-sans text-[17px] font-bold text-[#111827]">
+                  Expense Breakdown
+                </Text>
+                <View className="gap-3">
+                  {summary.expenseBreakdown.slice(0, 5).map((item, idx) => (
+                    <View key={item.category} className="gap-1.5">
+                      <View className="flex-row items-center justify-between gap-2">
+                        <Text
+                          numberOfLines={1}
+                          className="flex-1 font-sans text-[13px] font-medium capitalize text-[#374151]"
+                        >
+                          {item.category}
+                        </Text>
+                        <Text className="shrink-0 font-sans text-[13px] font-semibold text-[#111827]">
+                          {formatMoney(item.amount, currency)} ({item.percentage}%)
+                        </Text>
+                      </View>
+                      <View className="h-2 w-full overflow-hidden rounded-full bg-white">
                         <View
                           style={{
-                            width: `${Math.min(overallBudget.percent, 100)}%`,
-                            backgroundColor: overallBudget.isOverBudget
-                              ? "#EF4444"
-                              : overallBudget.percent >= 80
-                                ? "#F59E0B"
-                                : "#0047FF",
+                            width: `${Math.min(item.percentage, 100)}%`,
+                            backgroundColor: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
                           }}
                           className="h-full rounded-full"
                         />
                       </View>
                     </View>
-                  ) : (
-                    <Text className="font-sans text-[13px] text-[#6B7280]">
-                      No monthly budget set yet. Tap Set budget to track spending limits.
-                    </Text>
-                  )}
-                </Card.Body>
-              </Card>
+                  ))}
+                </View>
+              </View>
+            ) : null}
 
-              {/* Expense Breakdown */}
-              {summary && summary.expenseBreakdown.length > 0 ? (
-                <Card
-                  variant="default"
-                  style={{ shadowOpacity: 0, elevation: 0 }}
-                  className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
+            {/* Savings Goals */}
+            <View className="gap-3.5 rounded-3xl bg-[#F5F5F7] p-5">
+              <View className="flex-row items-center justify-between gap-3">
+                <Text
+                  numberOfLines={1}
+                  className="flex-1 font-sans text-[17px] font-bold text-[#111827]"
                 >
-                  <Card.Body className="gap-3 p-4">
-                    <Text className="font-sans text-[15px] font-bold text-[#111827]">
-                      Expense Breakdown
-                    </Text>
-                    <View className="gap-3">
-                      {summary.expenseBreakdown.slice(0, 5).map((item, idx) => (
-                        <View key={item.category} className="gap-1.5">
-                          <View className="flex-row items-center justify-between">
-                            <Text className="font-sans text-[13px] font-medium capitalize text-[#374151]">
-                              {item.category}
-                            </Text>
-                            <Text className="font-sans text-[13px] font-semibold text-[#111827]">
-                              {formatMoney(item.amount, currency)} ({item.percentage}%)
-                            </Text>
-                          </View>
-                          <View className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
-                            <View
-                              style={{
-                                width: `${Math.min(item.percentage, 100)}%`,
-                                backgroundColor: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
-                              }}
-                              className="h-full rounded-full"
-                            />
-                          </View>
+                  Savings Goals
+                </Text>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onPress={() => router.push("/transactions")}
+                  className="h-8 shrink-0 rounded-full bg-[#111827] px-3.5"
+                >
+                  <Button.Label
+                    numberOfLines={1}
+                    className="font-sans text-[12px] font-semibold text-white"
+                  >
+                    {summary?.savingsGoals.length ? "Manage" : "Create goal"}
+                  </Button.Label>
+                </Button>
+              </View>
+
+              {summary && summary.savingsGoals.length > 0 ? (
+                <View className="gap-3">
+                  {summary.savingsGoals.slice(0, 3).map((goal) => {
+                    const pct =
+                      goal.targetAmount > 0
+                        ? Math.min(Math.round((goal.currentAmount / goal.targetAmount) * 100), 100)
+                        : 0;
+                    return (
+                      <View key={goal.id} className="gap-1.5">
+                        <View className="flex-row items-center justify-between gap-2">
+                          <Text
+                            numberOfLines={1}
+                            className="flex-1 font-sans text-[13px] font-semibold text-[#111827]"
+                          >
+                            {goal.title}
+                          </Text>
+                          <Text className="shrink-0 font-sans text-[12px] font-medium text-[#4B5563]">
+                            {formatMoney(goal.currentAmount, currency)} /{" "}
+                            {formatMoney(goal.targetAmount, currency)}
+                          </Text>
                         </View>
-                      ))}
-                    </View>
-                  </Card.Body>
-                </Card>
-              ) : null}
-
-              {/* Savings Goals Preview */}
-              <Card
-                variant="default"
-                style={{ shadowOpacity: 0, elevation: 0 }}
-                className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
-              >
-                <Card.Body className="gap-3 p-4">
-                  <View className="flex-row items-center justify-between">
-                    <Text className="font-sans text-[15px] font-bold text-[#111827]">
-                      Savings Goals
-                    </Text>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => router.push("/transactions")}
-                      className="h-7 px-2"
-                    >
-                      <Button.Label className="font-sans text-[12px] font-medium text-[#0047FF]">
-                        {summary?.savingsGoals.length ? "Manage" : "Create goal"}
-                      </Button.Label>
-                    </Button>
-                  </View>
-
-                  {summary && summary.savingsGoals.length > 0 ? (
-                    <View className="gap-3">
-                      {summary.savingsGoals.slice(0, 3).map((goal) => {
-                        const pct =
-                          goal.targetAmount > 0
-                            ? Math.min(
-                                Math.round((goal.currentAmount / goal.targetAmount) * 100),
-                                100,
-                              )
-                            : 0;
-                        return (
-                          <View key={goal.id} className="gap-1.5">
-                            <View className="flex-row items-center justify-between">
-                              <Text className="font-sans text-[13px] font-semibold text-[#111827]">
-                                {goal.title}
-                              </Text>
-                              <Text className="font-sans text-[12px] font-medium text-[#4B5563]">
-                                {formatMoney(goal.currentAmount, currency)} /{" "}
-                                {formatMoney(goal.targetAmount, currency)}
-                              </Text>
-                            </View>
-                            <View className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
-                              <View
-                                style={{ width: `${pct}%` }}
-                                className="h-full rounded-full bg-[#10B981]"
-                              />
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  ) : (
-                    <Text className="font-sans text-[13px] text-[#6B7280]">
-                      Set a savings target to track your progress alongside your monthly budget.
-                    </Text>
-                  )}
-                </Card.Body>
-              </Card>
-
-              {/* Recent Transactions */}
-              <Card
-                variant="default"
-                style={{ shadowOpacity: 0, elevation: 0 }}
-                className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
-              >
-                <Card.Body className="gap-3 p-4">
-                  <View className="flex-row items-center justify-between">
-                    <Text className="font-sans text-[15px] font-bold text-[#111827]">
-                      Recent Transactions
-                    </Text>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => router.push("/transactions")}
-                      className="h-7 px-2"
-                    >
-                      <Button.Label className="font-sans text-[12px] font-medium text-[#0047FF]">
-                        see more
-                      </Button.Label>
-                    </Button>
-                  </View>
-
-                  {summary && summary.recentTransactions.length > 0 ? (
-                    <View className="gap-3">
-                      {summary.recentTransactions.map((tx, idx) => {
-                        const isIncome = tx.type === "income";
-                        const initials = tx.category.slice(0, 2).toUpperCase();
-                        return (
-                          <View key={tx.id} className="gap-3">
-                            {idx > 0 ? <Separator className="bg-[#F1F5F9]" /> : null}
-                            <View className="flex-row items-center justify-between">
-                              <View className="flex-1 flex-row items-center gap-3 pr-2">
-                                <Avatar
-                                  size="sm"
-                                  alt={tx.description}
-                                  className="h-10 w-10 border border-[#E5E7EB] bg-[#F8FAFC]"
-                                >
-                                  <Avatar.Fallback>
-                                    <Text className="font-sans text-[12px] font-bold text-[#374151]">
-                                      {initials}
-                                    </Text>
-                                  </Avatar.Fallback>
-                                </Avatar>
-                                <View className="flex-1">
-                                  <View className="flex-row items-center gap-1.5">
-                                    <Text
-                                      numberOfLines={1}
-                                      className="font-sans text-[14px] font-semibold text-[#111827]"
-                                    >
-                                      {tx.description}
-                                    </Text>
-                                    {tx.isEstimated ? (
-                                      <Chip
-                                        size="sm"
-                                        variant="soft"
-                                        className="rounded-full bg-[#F3F4F6] px-1.5 py-0"
-                                      >
-                                        <Chip.Label className="font-sans text-[9px] font-medium text-[#6B7280]">
-                                          Est.
-                                        </Chip.Label>
-                                      </Chip>
-                                    ) : null}
-                                  </View>
-                                  <Text className="font-sans text-[11px] capitalize text-[#9CA3AF]">
-                                    {tx.category} · {formatDateShort(tx.date)}
-                                  </Text>
-                                </View>
-                              </View>
-
-                              <Text
-                                className={`font-sans text-[14px] font-bold ${
-                                  isIncome ? "text-[#10B981]" : "text-[#EF4444]"
-                                }`}
-                              >
-                                {isIncome ? "+" : "-"}
-                                {formatMoney(tx.amount, currency)}
-                              </Text>
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  ) : (
-                    <Text className="font-sans text-[13px] text-[#6B7280]">
-                      No transactions recorded yet. Log an expense or import a bank statement.
-                    </Text>
-                  )}
-                </Card.Body>
-              </Card>
+                        <View className="h-2 w-full overflow-hidden rounded-full bg-white">
+                          <View
+                            style={{ width: `${pct}%` }}
+                            className="h-full rounded-full bg-[#111827]"
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text className="font-sans text-[13px] leading-5 text-[#6B7280]">
+                  Set a savings target to track your progress alongside your monthly budget.
+                </Text>
+              )}
             </View>
-          </>
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>

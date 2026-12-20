@@ -4,6 +4,24 @@
 
 @source "../node_modules/heroui-native/lib";
 
+@layer theme {
+  :root {
+    @variant light {
+      --accent: #111827;
+      --accent-foreground: #ffffff;
+      --default: #f3f4f6;
+      --default-foreground: #111827;
+    }
+
+    @variant dark {
+      --accent: #111827;
+      --accent-foreground: #ffffff;
+      --default: #f3f4f6;
+      --default-foreground: #111827;
+    }
+  }
+}
+
 @theme {
   --font-sans: "PlusJakartaSans_400Regular";
   --font-display: "PlusJakartaSans_700Bold";
@@ -36,4 +54,12 @@
     font-family: "PlusJakartaSans_700Bold";
     font-weight: 700;
   }
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+  -webkit-text-fill-color: #111827;
+  transition: background-color 5000s ease-in-out 0s;
 }

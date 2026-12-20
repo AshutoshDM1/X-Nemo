@@ -1,19 +1,26 @@
-import { useFocusEffect, useRouter } from "expo-router";
-import { Button, Card, Chip, Separator, Spinner, Switch } from "heroui-native";
+import { type Href, useFocusEffect, useRouter } from "expo-router";
+import { Button, Chip, Dialog, PressableFeedback, Spinner, Switch } from "heroui-native";
 import { useCallback, useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Bell, DollarCircle, Shield, Sparkles, Trash9 } from "reicon-react-native";
+import {
+  ArrowLeft,
+  Autobrightness,
+  Bell,
+  ChevronRight,
+  DollarCircle,
+  Shield,
+  Trash9,
+} from "reicon-react-native";
 import { syncScheduledReminders } from "@/lib/notifications";
-import { useAuth } from "@/modules/auth";
 import { useFinanceStore } from "@/modules/finance";
 import { useOnboardingStore } from "@/modules/onboarding";
 import {
   clearAllConversations,
   getUserPreferences,
   type SupportedCurrency,
-  updateUserPreferences,
   type UserPreferences,
+  updateUserPreferences,
 } from "../api/user.api";
 
 const CURRENCY_OPTIONS: { code: SupportedCurrency; label: string }[] = [
@@ -27,14 +34,14 @@ const CURRENCY_OPTIONS: { code: SupportedCurrency; label: string }[] = [
 
 export function SettingsScreen() {
   const router = useRouter();
-  const { signOut } = useAuth();
   const { refreshSummary } = useFinanceStore();
   const { loadProfile } = useOnboardingStore();
 
   const [prefs, setPrefs] = useState<UserPreferences | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [currencyModalOpen, setCurrencyModalOpen] = useState(false);
-  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [currencyDialogOpen, setCurrencyDialogOpen] = useState(false);
+  const [privacyDialogOpen, setPrivacyDialogOpen] = useState(false);
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [isClearingChats, setIsClearingChats] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
@@ -56,16 +63,16 @@ export function SettingsScreen() {
     }, []),
   );
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace("/dashboard");
+  };
+
   const handleToggle = async (
-    key: keyof Pick<
-      UserPreferences,
-      | "notificationsEnabled"
-      | "budgetReminders"
-      | "goalReminders"
-      | "spendingAlerts"
-      | "monthlySummary"
-      | "aiTipsEnabled"
-    >,
+    key: keyof Pick<UserPreferences, "notificationsEnabled" | "aiTipsEnabled">,
     value: boolean,
   ) => {
     if (!prefs) return;
@@ -74,7 +81,9 @@ export function SettingsScreen() {
     try {
       const updated = await updateUserPreferences({ [key]: value });
       setPrefs(updated);
-      await syncScheduledReminders(updated);
+      if (key === "notificationsEnabled") {
+        await syncScheduledReminders(updated);
+      }
     } catch {
       setPrefs(prefs);
     }
@@ -82,7 +91,7 @@ export function SettingsScreen() {
 
   const handleSelectCurrency = async (currency: SupportedCurrency) => {
     if (!prefs) return;
-    setCurrencyModalOpen(false);
+    setCurrencyDialogOpen(false);
     const optimistic = { ...prefs, currency };
     setPrefs(optimistic);
     try {
@@ -94,55 +103,49 @@ export function SettingsScreen() {
     }
   };
 
-  const handleClearConversations = () => {
-    Alert.alert(
-      "Clear Conversation History",
-      "Are you sure you want to delete all previous Nemo AI chats? This cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Clear All",
-          style: "destructive",
-          onPress: () => {
-            setIsClearingChats(true);
-            void clearAllConversations()
-              .then((res) => {
-                setStatusNote(`Cleared ${res.deletedCount} conversation(s).`);
-              })
-              .catch(() => {
-                setStatusNote("Could not clear conversation history.");
-              })
-              .finally(() => setIsClearingChats(false));
-          },
-        },
-      ],
-    );
-  };
-
-  const handleLogout = async () => {
-    await signOut();
-    router.replace("/welcome");
+  const handleConfirmClearConversations = async () => {
+    setIsClearingChats(true);
+    try {
+      const res = await clearAllConversations();
+      setStatusNote(`Cleared ${res.deletedCount} conversation(s).`);
+      setClearDialogOpen(false);
+    } catch {
+      setStatusNote("Could not clear conversation history.");
+      setClearDialogOpen(false);
+    } finally {
+      setIsClearingChats(false);
+    }
   };
 
   const currentCurrencyLabel =
     CURRENCY_OPTIONS.find((c) => c.code === (prefs?.currency ?? "USD"))?.label ?? "USD ($)";
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#F8FAFC" }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top"]}>
+      <View className="flex-row items-center gap-3 bg-white px-5 pt-2 pb-3">
+        <Button
+          isIconOnly
+          variant="secondary"
+          size="sm"
+          onPress={handleBack}
+          accessibilityLabel="Back to dashboard"
+          className="h-10 w-10 rounded-full bg-[#F3F4F6]"
+        >
+          <ArrowLeft size={18} color="#111827" />
+        </Button>
+
+        <Text className="font-sans text-[22px] font-bold tracking-tight text-[#111827]">
+          Settings
+        </Text>
+      </View>
+
       <ScrollView
         className="flex-1 px-5"
-        contentContainerStyle={{ gap: 16, paddingTop: 12, paddingBottom: 104 }}
+        contentContainerStyle={{ gap: 16, paddingTop: 8, paddingBottom: 108 }}
         showsVerticalScrollIndicator={false}
       >
-        <View>
-          <Text className="font-sans text-[22px] font-bold text-[#111827]">Settings</Text>
-          <Text className="font-sans text-[13px] text-[#6B7280]">
-            Notifications, currency, AI & privacy preferences
-          </Text>
-        </View>
-
         {statusNote ? (
-          <View className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-3.5 py-2.5">
+          <View className="rounded-2xl bg-[#EFF6FF] px-4 py-3">
             <Text className="font-sans text-[12px] font-medium text-[#0047FF]">{statusNote}</Text>
           </View>
         ) : null}
@@ -153,294 +156,390 @@ export function SettingsScreen() {
           </View>
         ) : (
           <>
-            {/* Notifications */}
-            <Card
-              variant="default"
-              style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
-            >
-              <Card.Body className="gap-3.5 p-4">
-                <Text className="font-sans text-[12px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                  Notifications & Reminders
-                </Text>
-
-                <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex-1 flex-row items-center gap-3">
-                    <View className="h-9 w-9 items-center justify-center rounded-full bg-[#EFF6FF]">
-                      <Bell size={18} color="#0047FF" />
+            {/* 2x2 Pastel Bento Overview */}
+            <View className="gap-3">
+              <View className="flex-row gap-3">
+                <PressableFeedback
+                  onPress={() => router.push("/settings/notifications" as Href)}
+                  className="flex-1 overflow-hidden rounded-2xl bg-[#F3BAFF] px-4 py-3.5"
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-1 pr-2">
+                      <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
+                        Alerts
+                      </Text>
+                      <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
+                        {prefs?.notificationsEnabled ? "On" : "Off"}
+                      </Text>
                     </View>
-                    <View className="flex-1">
-                      <Text className="font-sans text-[14px] font-semibold text-[#111827]">
-                        Enable Notifications
-                      </Text>
-                      <Text className="font-sans text-[12px] text-[#6B7280]">
-                        Allow reminders & budget alerts
-                      </Text>
+                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-white/60">
+                      <Bell size={18} color="#111827" />
                     </View>
                   </View>
-                  <Switch
-                    isSelected={prefs?.notificationsEnabled ?? true}
-                    onSelectedChange={(val) => void handleToggle("notificationsEnabled", val)}
-                  />
+                </PressableFeedback>
+
+                <PressableFeedback
+                  onPress={() => setCurrencyDialogOpen(true)}
+                  className="flex-1 overflow-hidden rounded-2xl bg-[#FEF09C] px-4 py-3.5"
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-1 pr-2">
+                      <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
+                        Currency
+                      </Text>
+                      <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
+                        {prefs?.currency ?? "USD"}
+                      </Text>
+                    </View>
+                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-white/60">
+                      <DollarCircle size={18} color="#111827" />
+                    </View>
+                  </View>
+                </PressableFeedback>
+              </View>
+
+              <View className="flex-row gap-3">
+                <PressableFeedback
+                  onPress={() =>
+                    void handleToggle("aiTipsEnabled", !(prefs?.aiTipsEnabled ?? true))
+                  }
+                  className="flex-1 overflow-hidden rounded-2xl bg-[#B3F7D0] px-4 py-3.5"
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-1 pr-2">
+                      <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
+                        Smart AI
+                      </Text>
+                      <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
+                        {prefs?.aiTipsEnabled ? "Active" : "Off"}
+                      </Text>
+                    </View>
+                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-white/60">
+                      <Autobrightness size={18} color="#111827" />
+                    </View>
+                  </View>
+                </PressableFeedback>
+
+                <PressableFeedback
+                  onPress={() => setPrivacyDialogOpen(true)}
+                  className="flex-1 overflow-hidden rounded-2xl bg-[#BFE3FF] px-4 py-3.5"
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-1 pr-2">
+                      <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
+                        Privacy
+                      </Text>
+                      <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
+                        Protected
+                      </Text>
+                    </View>
+                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-white/60">
+                      <Shield size={18} color="#111827" />
+                    </View>
+                  </View>
+                </PressableFeedback>
+              </View>
+            </View>
+
+            {/* Notifications Link Card */}
+            <PressableFeedback
+              onPress={() => router.push("/settings/notifications" as Href)}
+              accessibilityRole="button"
+              accessibilityLabel="Manage Notifications & Reminders"
+              className="overflow-hidden rounded-3xl bg-[#F5F5F7] p-5"
+            >
+              <PressableFeedback.Highlight />
+              <View className="flex-row items-center justify-between gap-3">
+                <View className="flex-1 flex-row items-center gap-3.5">
+                  <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#F3BAFF]">
+                    <Bell size={19} color="#111827" />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="font-sans text-[15px] font-bold text-[#111827]">
+                      Notifications & Reminders
+                    </Text>
+                  </View>
                 </View>
 
-                {prefs?.notificationsEnabled ? (
-                  <>
-                    <Separator className="bg-[#F1F5F9]" />
-                    <View className="flex-row items-center justify-between">
-                      <Text className="font-sans text-[13px] font-medium text-[#374151]">
-                        Monthly Budget Reminders
-                      </Text>
-                      <Switch
-                        isSelected={prefs.budgetReminders}
-                        onSelectedChange={(val) => void handleToggle("budgetReminders", val)}
-                      />
-                    </View>
-
-                    <View className="flex-row items-center justify-between">
-                      <Text className="font-sans text-[13px] font-medium text-[#374151]">
-                        Savings Goal Reminders
-                      </Text>
-                      <Switch
-                        isSelected={prefs.goalReminders}
-                        onSelectedChange={(val) => void handleToggle("goalReminders", val)}
-                      />
-                    </View>
-
-                    <View className="flex-row items-center justify-between">
-                      <Text className="font-sans text-[13px] font-medium text-[#374151]">
-                        Spending Limit Alerts (80%+)
-                      </Text>
-                      <Switch
-                        isSelected={prefs.spendingAlerts}
-                        onSelectedChange={(val) => void handleToggle("spendingAlerts", val)}
-                      />
-                    </View>
-
-                    <View className="flex-row items-center justify-between">
-                      <Text className="font-sans text-[13px] font-medium text-[#374151]">
-                        Monthly Financial Summaries
-                      </Text>
-                      <Switch
-                        isSelected={prefs.monthlySummary}
-                        onSelectedChange={(val) => void handleToggle("monthlySummary", val)}
-                      />
-                    </View>
-                  </>
-                ) : null}
-              </Card.Body>
-            </Card>
+                <View className="flex-row items-center gap-2">
+                  <Chip
+                    size="sm"
+                    variant="soft"
+                    className={`rounded-full px-2.5 py-0.5 ${
+                      prefs?.notificationsEnabled ? "bg-[#111827]" : "bg-white"
+                    }`}
+                  >
+                    <Chip.Label
+                      className={`font-sans text-[11px] font-semibold ${
+                        prefs?.notificationsEnabled ? "text-white" : "text-[#6B7280]"
+                      }`}
+                    >
+                      {prefs?.notificationsEnabled ? "On" : "Off"}
+                    </Chip.Label>
+                  </Chip>
+                  <ChevronRight size={18} color="#6B7280" />
+                </View>
+              </View>
+            </PressableFeedback>
 
             {/* AI & Display */}
-            <Card
-              variant="default"
-              style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
-            >
-              <Card.Body className="gap-3.5 p-4">
-                <Text className="font-sans text-[12px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                  AI & Display
-                </Text>
+            <View className="gap-4 rounded-3xl bg-[#F5F5F7] p-5">
+              <Text className="font-sans text-[12px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                AI & Display
+              </Text>
 
+              <View className="flex-row items-center justify-between gap-3">
+                <View className="flex-1 flex-row items-center gap-3.5">
+                  <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#B3F7D0]">
+                    <Autobrightness size={19} color="#111827" />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="font-sans text-[14px] font-semibold text-[#111827]">
+                      Smart AI Insights
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  isSelected={prefs?.aiTipsEnabled ?? true}
+                  onSelectedChange={(val) => void handleToggle("aiTipsEnabled", val)}
+                />
+              </View>
+
+              <PressableFeedback
+                onPress={() => router.push("/settings/memories" as Href)}
+                className="overflow-hidden rounded-2xl p-1"
+              >
+                <PressableFeedback.Highlight />
                 <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex-1 flex-row items-center gap-3">
-                    <View className="h-9 w-9 items-center justify-center rounded-full bg-[#EEF2FF]">
-                      <Sparkles size={18} color="#4F46E5" />
+                  <View className="flex-1 flex-row items-center gap-3.5">
+                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF2FF]">
+                      <Autobrightness size={19} color="#0047FF" />
                     </View>
                     <View className="flex-1">
                       <Text className="font-sans text-[14px] font-semibold text-[#111827]">
-                        Smart AI Insights
-                      </Text>
-                      <Text className="font-sans text-[12px] text-[#6B7280]">
-                        Proactive budget tips from Nemo
+                        Nemo Memories
                       </Text>
                     </View>
                   </View>
-                  <Switch
-                    isSelected={prefs?.aiTipsEnabled ?? true}
-                    onSelectedChange={(val) => void handleToggle("aiTipsEnabled", val)}
-                  />
+                  <ChevronRight size={16} color="#6B7280" />
                 </View>
+              </PressableFeedback>
 
-                <Separator className="bg-[#F1F5F9]" />
-
-                <Pressable
-                  onPress={() => setCurrencyModalOpen(true)}
-                  className="flex-row items-center justify-between gap-3"
-                >
-                  <View className="flex-1 flex-row items-center gap-3">
-                    <View className="h-9 w-9 items-center justify-center rounded-full bg-[#F3F4F6]">
-                      <DollarCircle size={18} color="#111827" />
+              <PressableFeedback
+                onPress={() => setCurrencyDialogOpen(true)}
+                className="overflow-hidden rounded-2xl p-1"
+              >
+                <PressableFeedback.Highlight />
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1 flex-row items-center gap-3.5">
+                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#FEF09C]">
+                      <DollarCircle size={19} color="#111827" />
                     </View>
                     <View className="flex-1">
                       <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                         Default Currency
                       </Text>
-                      <Text className="font-sans text-[12px] text-[#6B7280]">
-                        Tap to change display currency
-                      </Text>
                     </View>
                   </View>
-                  <Chip size="sm" variant="soft" className="rounded-full bg-[#EFF6FF] px-2.5 py-1">
-                    <Chip.Label className="font-sans text-[12px] font-semibold text-[#0047FF]">
-                      {currentCurrencyLabel}
-                    </Chip.Label>
-                  </Chip>
-                </Pressable>
-              </Card.Body>
-            </Card>
+                  <View className="flex-row items-center gap-1.5">
+                    <Chip size="sm" variant="soft" className="rounded-full bg-[#111827] px-3 py-1">
+                      <Chip.Label className="font-sans text-[12px] font-semibold text-white">
+                        {currentCurrencyLabel}
+                      </Chip.Label>
+                    </Chip>
+                    <ChevronRight size={16} color="#6B7280" />
+                  </View>
+                </View>
+              </PressableFeedback>
+            </View>
 
             {/* Data & Privacy */}
-            <Card
-              variant="default"
-              style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
-            >
-              <Card.Body className="gap-3.5 p-4">
-                <Text className="font-sans text-[12px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                  Data & Privacy
-                </Text>
+            <View className="gap-4 rounded-3xl bg-[#F5F5F7] p-5">
+              <Text className="font-sans text-[12px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                Data & Privacy
+              </Text>
 
-                <Pressable
-                  onPress={handleClearConversations}
-                  disabled={isClearingChats}
-                  className="flex-row items-center justify-between gap-3"
-                >
-                  <View className="flex-1 flex-row items-center gap-3">
-                    <View className="h-9 w-9 items-center justify-center rounded-full bg-[#FEF2F2]">
-                      <Trash9 size={18} color="#DC2626" />
+              <PressableFeedback
+                onPress={() => setClearDialogOpen(true)}
+                isDisabled={isClearingChats}
+                className="overflow-hidden rounded-2xl p-1"
+              >
+                <PressableFeedback.Highlight />
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1 flex-row items-center gap-3.5">
+                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#FEE2E2]">
+                      <Trash9 size={19} color="#DC2626" />
                     </View>
                     <View className="flex-1">
                       <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                         Clear Conversation History
                       </Text>
-                      <Text className="font-sans text-[12px] text-[#6B7280]">
-                        Delete all previous chats with Nemo
-                      </Text>
                     </View>
                   </View>
-                </Pressable>
+                  <ChevronRight size={16} color="#6B7280" />
+                </View>
+              </PressableFeedback>
 
-                <Separator className="bg-[#F1F5F9]" />
-
-                <Pressable
-                  onPress={() => setPrivacyModalOpen(true)}
-                  className="flex-row items-center justify-between gap-3"
-                >
-                  <View className="flex-1 flex-row items-center gap-3">
-                    <View className="h-9 w-9 items-center justify-center rounded-full bg-[#F3F4F6]">
-                      <Shield size={18} color="#374151" />
+              <PressableFeedback
+                onPress={() => setPrivacyDialogOpen(true)}
+                className="overflow-hidden rounded-2xl p-1"
+              >
+                <PressableFeedback.Highlight />
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1 flex-row items-center gap-3.5">
+                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#BFE3FF]">
+                      <Shield size={19} color="#111827" />
                     </View>
                     <View className="flex-1">
                       <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                         Privacy & Data Usage
                       </Text>
-                      <Text className="font-sans text-[12px] text-[#6B7280]">
-                        How Nemo protects your financial data
-                      </Text>
                     </View>
                   </View>
-                  <Text className="font-sans text-[12px] font-medium text-[#0047FF]">View</Text>
-                </Pressable>
-              </Card.Body>
-            </Card>
-
-            <Button
-              variant="danger-soft"
-              size="lg"
-              onPress={() => void handleLogout()}
-              className="h-12 w-full rounded-full border border-[#FECACA] bg-[#FEF2F2]"
-            >
-              <Button.Label className="font-sans text-[14px] font-semibold text-[#DC2626]">
-                Log Out
-              </Button.Label>
-            </Button>
+                  <View className="flex-row items-center gap-1">
+                    <Text className="font-sans text-[12px] font-semibold text-[#111827]">View</Text>
+                    <ChevronRight size={16} color="#6B7280" />
+                  </View>
+                </View>
+              </PressableFeedback>
+            </View>
           </>
         )}
       </ScrollView>
 
-      {/* Currency Picker Modal */}
-      <Modal
-        visible={currencyModalOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setCurrencyModalOpen(false)}
-      >
-        <View className="flex-1 justify-end bg-black/40">
-          <View className="gap-3 rounded-t-3xl bg-white p-5 pb-8">
-            <View className="flex-row items-center justify-between pb-1">
-              <Text className="font-sans text-[17px] font-bold text-[#111827]">
-                Select Default Currency
-              </Text>
-              <Pressable onPress={() => setCurrencyModalOpen(false)}>
-                <Text className="font-sans text-[14px] font-medium text-[#6B7280]">Close</Text>
-              </Pressable>
+      {/* HeroUI Dialog: Currency Picker */}
+      <Dialog isOpen={currencyDialogOpen} onOpenChange={setCurrencyDialogOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay />
+          <Dialog.Content className="rounded-3xl bg-white p-5">
+            <View className="gap-3">
+              <View className="flex-row items-center justify-between pb-1">
+                <Dialog.Title className="font-sans text-[18px] font-bold text-[#111827]">
+                  Default Currency
+                </Dialog.Title>
+                <Dialog.Close />
+              </View>
+
+              <View className="gap-2">
+                {CURRENCY_OPTIONS.map((opt) => {
+                  const selected = prefs?.currency === opt.code;
+                  return (
+                    <PressableFeedback
+                      key={opt.code}
+                      onPress={() => void handleSelectCurrency(opt.code)}
+                      className={`overflow-hidden rounded-2xl px-4 py-3.5 ${
+                        selected ? "bg-[#111827]" : "bg-[#F5F5F7]"
+                      }`}
+                    >
+                      <PressableFeedback.Highlight />
+                      <View className="flex-row items-center justify-between">
+                        <Text
+                          className={`font-sans text-[14px] font-semibold ${
+                            selected ? "text-white" : "text-[#111827]"
+                          }`}
+                        >
+                          {opt.label}
+                        </Text>
+                        {selected ? (
+                          <Chip size="sm" variant="soft" className="rounded-full bg-[#B3F7D0] px-2">
+                            <Chip.Label className="font-sans text-[11px] font-semibold text-[#111827]">
+                              Active
+                            </Chip.Label>
+                          </Chip>
+                        ) : null}
+                      </View>
+                    </PressableFeedback>
+                  );
+                })}
+              </View>
             </View>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog>
 
-            {CURRENCY_OPTIONS.map((opt) => {
-              const selected = prefs?.currency === opt.code;
-              return (
-                <Pressable
-                  key={opt.code}
-                  onPress={() => void handleSelectCurrency(opt.code)}
-                  className={`flex-row items-center justify-between rounded-xl px-4 py-3 ${
-                    selected ? "bg-[#EFF6FF]" : "bg-[#F8FAFC]"
-                  }`}
+      {/* HeroUI Dialog: Clear Conversation History */}
+      <Dialog isOpen={clearDialogOpen} onOpenChange={setClearDialogOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay />
+          <Dialog.Content className="rounded-3xl bg-white p-5">
+            <View className="gap-4">
+              <View className="flex-row items-center justify-between">
+                <Dialog.Title className="font-sans text-[18px] font-bold text-[#111827]">
+                  Clear Chat History
+                </Dialog.Title>
+                <Dialog.Close />
+              </View>
+
+              <Dialog.Description className="font-sans text-[13px] leading-5 text-[#4B5563]">
+                Are you sure you want to delete all previous Nemo AI conversations? This cannot be
+                undone.
+              </Dialog.Description>
+
+              <View className="flex-row gap-2.5 pt-1">
+                <Button
+                  variant="outline"
+                  size="md"
+                  onPress={() => setClearDialogOpen(false)}
+                  className="h-11 flex-1 rounded-full border-[#E5E7EB]"
                 >
-                  <Text
-                    className={`font-sans text-[14px] font-semibold ${
-                      selected ? "text-[#0047FF]" : "text-[#111827]"
-                    }`}
-                  >
-                    {opt.label}
-                  </Text>
-                  {selected ? (
-                    <Text className="font-sans text-[12px] font-semibold text-[#0047FF]">
-                      Active
-                    </Text>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      </Modal>
+                  <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
+                    Cancel
+                  </Button.Label>
+                </Button>
+                <Button
+                  variant="danger"
+                  size="md"
+                  isDisabled={isClearingChats}
+                  onPress={() => void handleConfirmClearConversations()}
+                  className="h-11 flex-1 rounded-full bg-[#EB3B3B]"
+                >
+                  <Button.Label className="font-sans text-[13px] font-semibold text-white">
+                    {isClearingChats ? "Clearing..." : "Clear All"}
+                  </Button.Label>
+                </Button>
+              </View>
+            </View>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog>
 
-      {/* Privacy Modal */}
-      <Modal
-        visible={privacyModalOpen}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setPrivacyModalOpen(false)}
-      >
-        <View className="flex-1 items-center justify-center bg-black/40 px-5">
-          <View className="w-full gap-3 rounded-3xl bg-white p-5">
-            <Text className="font-sans text-[17px] font-bold text-[#111827]">
-              Privacy & Data Security
-            </Text>
-            <Text className="font-sans text-[13px] leading-5 text-[#4B5563]">
-              Your financial profile, transactions, budgets, and conversation history are stored
-              privately for your account. Nemo AI only accesses your financial data during your
-              authenticated sessions to answer your questions and never shares your personal records
-              with other users.
-            </Text>
-            <Text className="font-sans text-[13px] leading-5 text-[#4B5563]">
-              You can edit your financial profile, delete individual transactions, or clear your
-              entire conversation history anytime from Settings.
-            </Text>
-            <Button
-              variant="primary"
-              size="md"
-              onPress={() => setPrivacyModalOpen(false)}
-              className="mt-2 h-11 rounded-full bg-[#0047FF]"
-            >
-              <Button.Label className="font-sans text-[14px] font-semibold text-white">
-                Got it
-              </Button.Label>
-            </Button>
-          </View>
-        </View>
-      </Modal>
+      {/* HeroUI Dialog: Privacy & Data Security */}
+      <Dialog isOpen={privacyDialogOpen} onOpenChange={setPrivacyDialogOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay />
+          <Dialog.Content className="rounded-3xl bg-white p-5">
+            <View className="gap-3">
+              <View className="flex-row items-center justify-between">
+                <Dialog.Title className="font-sans text-[18px] font-bold text-[#111827]">
+                  Privacy & Data Security
+                </Dialog.Title>
+                <Dialog.Close />
+              </View>
+
+              <Dialog.Description className="font-sans text-[13px] leading-5 text-[#4B5563]">
+                Your financial profile, transactions, budgets, and conversation history are stored
+                privately for your account. Nemo AI only accesses your financial data during
+                authenticated sessions and never shares personal records.
+              </Dialog.Description>
+
+              <Button
+                variant="primary"
+                size="md"
+                onPress={() => setPrivacyDialogOpen(false)}
+                className="mt-2 h-11 rounded-full bg-[#111827]"
+              >
+                <Button.Label className="font-sans text-[14px] font-semibold text-white">
+                  Got it
+                </Button.Label>
+              </Button>
+            </View>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog>
     </SafeAreaView>
   );
 }

@@ -1,5 +1,6 @@
+import { Button } from "heroui-native";
 import { useState } from "react";
-import { Pressable, Text, TextInput, type TextInputProps, View } from "react-native";
+import { Text, TextInput, type TextInputProps, View } from "react-native";
 import { EyeIcon, EyeOffIcon } from "./social-icons";
 
 type AuthFieldProps = Omit<TextInputProps, "className"> & {
@@ -7,6 +8,7 @@ type AuthFieldProps = Omit<TextInputProps, "className"> & {
   rightActionLabel?: string;
   onRightActionPress?: () => void;
   isPassword?: boolean;
+  error?: string | null;
 };
 
 export function AuthField({
@@ -14,41 +16,56 @@ export function AuthField({
   rightActionLabel,
   onRightActionPress,
   isPassword = false,
+  error,
   ...inputProps
 }: AuthFieldProps) {
   const [revealed, setRevealed] = useState(false);
 
   return (
-    <View className="gap-2">
-      <View className="flex-row items-center justify-between px-1">
+    <View className="gap-1.5">
+      <View className="flex-row items-center justify-between px-0.5">
         <Text className="font-sans text-[13px] font-semibold text-[#111827]">{label}</Text>
         {rightActionLabel && onRightActionPress ? (
-          <Pressable onPress={onRightActionPress} hitSlop={8}>
-            <Text className="font-sans text-[13px] font-medium text-[#0047FF]">
+          <Button variant="ghost" size="sm" onPress={onRightActionPress} className="h-7 px-2">
+            <Button.Label className="font-sans text-[12px] font-semibold text-[#0047FF]">
               {rightActionLabel}
-            </Text>
-          </Pressable>
+            </Button.Label>
+          </Button>
         ) : null}
       </View>
 
-      <View className="h-[50px] flex-row items-center rounded-full border border-[#E5E7EB] bg-white px-5">
+      <View
+        className={`h-12 flex-row items-center rounded-2xl border bg-white pr-1.5 pl-3.5 ${
+          error ? "border-[#EF4444]" : "border-[#E5E7EB]"
+        }`}
+      >
         <TextInput
           {...inputProps}
+          importantForAutofill="no"
           secureTextEntry={isPassword && !revealed}
           placeholderTextColor="#9CA3AF"
-          selectionColor="#0047FF"
-          className="font-sans flex-1 text-[15px] text-[#111827]"
+          selectionColor="#BFDBFE"
+          cursorColor="#2563EB"
+          style={{ color: "#111827" }}
+          className="min-w-0 flex-1 py-0 font-sans text-[15px] text-[#111827]"
         />
         {isPassword ? (
-          <Pressable
+          <Button
+            isIconOnly
+            variant="ghost"
+            size="sm"
             onPress={() => setRevealed((prev) => !prev)}
-            hitSlop={10}
             accessibilityLabel={revealed ? "Hide password" : "Show password"}
+            className="h-9 w-9 rounded-full"
           >
             {revealed ? <EyeIcon /> : <EyeOffIcon />}
-          </Pressable>
+          </Button>
         ) : null}
       </View>
+
+      {error ? (
+        <Text className="font-sans px-0.5 text-[12px] font-medium text-[#DC2626]">{error}</Text>
+      ) : null}
     </View>
   );
 }

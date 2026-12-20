@@ -1,9 +1,9 @@
-import { fromNodeHeaders } from "better-auth/node";
 import type { Request, Response } from "express";
-import { auth } from "../../auth/index.js";
+import { AppError } from "../../middleware/error-handler.js";
+import { getAuthSession } from "../../middleware/require-auth.js";
 import { getValidatedBody } from "../../middleware/validate.js";
 import type { AiTextRequestInput } from "./ai.schema.js";
-import { generateAiText, getAiStatus, streamAiChat } from "./ai.service.js";
+import { generateAiText, getAiStatus, streamAiChat, transcribeAudioBuffer } from "./ai.service.js";
 
 export function getAiHealth(_req: Request, res: Response): void {
   res.json(getAiStatus());
@@ -11,13 +11,22 @@ export function getAiHealth(_req: Request, res: Response): void {
 
 export async function generateTextHandler(req: Request, res: Response): Promise<void> {
   const input = getValidatedBody<AiTextRequestInput>(req);
-  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-  const result = await generateAiText(input, session?.user.id);
+  const { user } = getAuthSession(req);
+  const result = await generateAiText(input, user.id);
   res.json(result);
 }
 
 export async function streamChatHandler(req: Request, res: Response): Promise<void> {
   const input = getValidatedBody<AiTextRequestInput>(req);
-  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-  await streamAiChat(input, res, session?.user.id);
+  const { user } = getAuthSession(req);
+  await streamAiChat(input, res, user.id);
+}
+
+export async function transcribeAudioHandler(req: Request, res: Response): Promise<void> {
+  getAuthSession(req);
+  if (!req.file || !req.file.buffer || req.file.buffer.length === 0) {
+    throw new AppError(400, "BAD_REQUEST", "Audio file is required under field 'file'.");
+  }
+  const result = await transcribeAudioBuffer(req.file.buffer);
+  res.json(result);
 }

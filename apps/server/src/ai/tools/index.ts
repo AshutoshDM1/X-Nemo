@@ -9,4 +9,7 @@ export const aiTools = {
 };
 
 export { createFinanceTools } from "./finance.tool.js";
+export { createInteractionTools } from "./interaction.tool.js";
+export { createMemoryTools } from "./memory.tool.js";
+export { createUserTools } from "./user.tool.js";
 export { scrapeUrlTool, webSearchTool };

@@ -3,13 +3,38 @@ import { Platform } from "react-native";
 import { getApiBaseUrl } from "@/config/env";
 import { buildApiHeaders } from "./conversations";
 
+export type ToolSelectionOption = {
+  id: string;
+  label: string;
+  description?: string;
+};
+
 export type ToolExecutionStep = {
   toolCallId: string;
   toolName: string;
   stepNumber: number;
-  status: "running" | "completed" | "error";
+  status: "running" | "completed" | "error" | "awaiting_confirmation" | "awaiting_selection";
   queryOrTarget?: string;
   resultCount?: number;
+  summary?: string;
+  confirmation?: {
+    title?: string;
+    message?: string;
+    actionSummary: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    tone?: "default" | "destructive";
+    resolved?: "confirmed" | "cancelled";
+  };
+  selection?: {
+    title: string;
+    description?: string;
+    selectionMode: "single" | "multiple";
+    options: ToolSelectionOption[];
+    submitLabel?: string;
+    selectedLabels?: string[];
+    resolved?: boolean;
+  };
   sources?: Array<{ title?: string; url: string }>;
   errorText?: string;
 };
@@ -186,4 +211,95 @@ export async function streamNemoChat(
   } finally {
     reader.releaseLock();
   }
+}
+
+export async function transcribeVoiceAudio(uri: string): Promise<{ text: string }> {
+  const baseUrl = getApiBaseUrl();
+  const headers = await buildApiHeaders();
+
+  if (Platform.OS === "web") {
+    const formData = new FormData();
+    const blob = await fetch(uri).then((r) => r.blob());
+    const ext = blob.type.includes("webm") ? "webm" : blob.type.includes("mp4") ? "m4a" : "wav";
+    formData.append("file", blob, `voice-note.${ext}`);
+
+    const response = await fetch(`${baseUrl}/api/v1/ai/transcribe`, {
+      method: "POST",
+      headers,
+      body: formData,
+      credentials: "include",
+    });
+
+    const text = await response.text();
+    const data = text ? (JSON.parse(text) as unknown) : null;
+    if (!response.ok) {
+      const errObj = data as { error?: { message?: string }; message?: string } | null;
+      throw new Error(
+        errObj?.error?.message ?? errObj?.message ?? `Transcription failed (${response.status})`,
+      );
+    }
+    return data as { text: string };
+  }
+
+  const lower = uri.toLowerCase();
+  const ext = lower.endsWith(".wav")
+    ? "wav"
+    : lower.endsWith(".mp3")
+      ? "mp3"
+      : lower.endsWith(".webm")
+        ? "webm"
+        : "m4a";
+  const mimeType =
+    ext === "wav"
+      ? "audio/wav"
+      : ext === "mp3"
+        ? "audio/mpeg"
+        : ext === "webm"
+          ? "audio/webm"
+          : "audio/m4a";
+
+  const formData = new FormData();
+  formData.append("file", {
+    uri,
+    name: `voice-note.${ext}`,
+    type: mimeType,
+  } as unknown as Blob);
+
+  return new Promise<{ text: string }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${baseUrl}/api/v1/ai/transcribe`);
+
+    for (const [key, value] of Object.entries(headers)) {
+      xhr.setRequestHeader(key, value);
+    }
+
+    xhr.onload = () => {
+      let data: unknown = null;
+      if (xhr.responseText) {
+        try {
+          data = JSON.parse(xhr.responseText) as unknown;
+        } catch {
+          reject(new Error(`Transcription failed (${xhr.status})`));
+          return;
+        }
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data as { text: string });
+      } else {
+        const errObj = data as { error?: { message?: string }; message?: string } | null;
+        reject(
+          new Error(
+            errObj?.error?.message ?? errObj?.message ?? `Transcription failed (${xhr.status})`,
+          ),
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error("Network error while uploading voice recording."));
+    };
+
+    xhr.send(formData);
+  });
 }

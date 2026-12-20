@@ -26,13 +26,17 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
 
   const bottomOffset = Math.max(insets.bottom, 26);
 
+  if (currentRouteName === "ai") {
+    return null;
+  }
+
   return (
     <View
       pointerEvents="box-none"
       style={{ position: "absolute", left: 0, right: 0, bottom: bottomOffset }}
       className="items-center px-6"
     >
-      <View className="h-[56px] flex-row items-center justify-center gap-2 rounded-full bg-[#0047FF] px-3">
+      <View className="h-[56px] flex-row items-center justify-center gap-2 rounded-full bg-[#111827] px-3">
         {TAB_CONFIG.map((tab) => {
           const route = state.routes.find((r) => r.name === tab.name);
           if (!route) return null;

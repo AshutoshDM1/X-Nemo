@@ -1,10 +1,20 @@
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
-import { Button, Card, Chip, Input, Separator, Spinner } from "heroui-native";
-import { useEffect, useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Button, Card, Chip, Input, PressableFeedback, Separator, Spinner } from "heroui-native";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { FileText, Plus, Trash9 } from "reicon-react-native";
-import { Mascot, type MascotState } from "@/components/mascot";
+import {
+  ArrowLeft,
+  Calendar,
+  ChartBarTrendUp,
+  ChevronRight,
+  DollarCircle,
+  FileText,
+  Plus,
+  Shield,
+  Trash9,
+  User,
+} from "reicon-react-native";
 import { useAuth } from "@/modules/auth";
 import type {
   AdditionalIncomeSource,
@@ -65,31 +75,39 @@ const FINANCIAL_CHALLENGES = [
   "Not having a clear financial plan",
 ] as const;
 
-const STEP_META: Record<number, { title: string; subtitle: string; mascot: MascotState }> = {
+const STEP_META: Record<
+  number,
+  { title: string; subtitle: string; badgeBg: string; icon: ReactNode }
+> = {
   1: {
     title: "Tell Nemo about you",
     subtitle: "A few quick details help tailor your financial plan.",
-    mascot: "happy",
+    badgeBg: "bg-[#F3BAFF]",
+    icon: <User size={20} color="#111827" />,
   },
   2: {
     title: "Your income & pay cycle",
     subtitle: "Share how much you earn and how often you get paid.",
-    mascot: "idle",
+    badgeBg: "bg-[#FEF09C]",
+    icon: <DollarCircle size={20} color="#111827" />,
   },
   3: {
     title: "Monthly expenses",
-    subtitle: "Rough estimates are great — you can refine them anytime.",
-    mascot: "thinking",
+    subtitle: "Rough estimates are great — refine them anytime.",
+    badgeBg: "bg-[#BFE3FF]",
+    icon: <Calendar size={20} color="#111827" />,
   },
   4: {
     title: "Savings & commitments",
-    subtitle: "Let's capture your current cushion and any debt.",
-    mascot: "idle",
+    subtitle: "Capture your current cushion and any debt.",
+    badgeBg: "bg-[#B3F7D0]",
+    icon: <Shield size={20} color="#111827" />,
   },
   5: {
     title: "Goals & challenges",
     subtitle: "What would you like Nemo to help you achieve first?",
-    mascot: "happy",
+    badgeBg: "bg-[#F3BAFF]",
+    icon: <ChartBarTrendUp size={20} color="#111827" />,
   },
 };
 
@@ -134,7 +152,7 @@ export function OnboardingScreen() {
 
   if (isLoading && !profile) {
     return (
-      <SafeAreaView className="flex-1 items-center justify-center bg-[#F8FAFC]">
+      <SafeAreaView className="flex-1 items-center justify-center bg-white">
         <Spinner size="lg" />
         <Text className="font-sans mt-3 text-[14px] text-[#6B7280]">
           Loading your financial profile...
@@ -295,38 +313,73 @@ function OnboardingForm({
   const meta = STEP_META[step] ?? STEP_META[1];
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#F8FAFC" }} edges={["top", "bottom"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top", "bottom"]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
       >
-        {/* Top Progress Header */}
-        <View className="px-5 pt-2 pb-3">
-          <View className="flex-row items-center justify-between">
-            <Text className="font-sans text-[12px] font-semibold uppercase tracking-wider text-[#0047FF]">
-              Step {step} of {TOTAL_STEPS}
-            </Text>
-            {isEditMode ? (
-              <Pressable onPress={() => router.replace("/(tabs)/dashboard")}>
-                <Text className="font-sans text-[13px] font-medium text-[#6B7280]">Close</Text>
-              </Pressable>
-            ) : (
-              <Pressable onPress={() => void handleFinish()} disabled={isSaving}>
-                <Text className="font-sans text-[13px] font-medium text-[#6B7280]">
-                  Skip for now
+        {/* Top Bar & Progress */}
+        <View className="bg-white px-5 pt-2 pb-3">
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="flex-row items-center gap-3">
+              {step > 1 || isEditMode ? (
+                <Button
+                  isIconOnly
+                  variant="secondary"
+                  size="sm"
+                  onPress={handleBack}
+                  isDisabled={isSaving}
+                  accessibilityLabel="Previous step"
+                  className="h-10 w-10 rounded-full bg-[#F3F4F6]"
+                >
+                  <ArrowLeft size={18} color="#111827" />
+                </Button>
+              ) : null}
+
+              <View>
+                <Text className="font-sans text-[12px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                  Step {step} of {TOTAL_STEPS}
                 </Text>
-              </Pressable>
+                <Text className="font-sans text-[20px] font-bold tracking-tight text-[#111827]">
+                  Setup Profile
+                </Text>
+              </View>
+            </View>
+
+            {isEditMode ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onPress={() => router.replace("/(tabs)/dashboard")}
+                className="h-9 rounded-full bg-[#F3F4F6] px-4"
+              >
+                <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
+                  Close
+                </Button.Label>
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={() => void handleFinish()}
+                isDisabled={isSaving}
+                className="h-9 rounded-full px-3"
+              >
+                <Button.Label className="font-sans text-[13px] font-semibold text-[#6B7280]">
+                  Skip for now
+                </Button.Label>
+              </Button>
             )}
           </View>
 
-          <View className="mt-2.5 flex-row gap-1.5">
+          <View className="mt-3 flex-row gap-1.5">
             {Array.from({ length: TOTAL_STEPS }, (_, idx) => {
               const active = idx + 1 <= step;
               return (
                 <View
                   key={`progress-${idx + 1}`}
                   className={`h-1.5 flex-1 rounded-full ${
-                    active ? "bg-[#0047FF]" : "bg-[#E5E7EB]"
+                    active ? "bg-[#111827]" : "bg-[#E5E7EB]"
                   }`}
                 />
               );
@@ -336,24 +389,26 @@ function OnboardingForm({
 
         <ScrollView
           className="flex-1 px-5"
-          contentContainerStyle={{ gap: 16, paddingBottom: 28 }}
+          contentContainerStyle={{ gap: 16, paddingTop: 4, paddingBottom: 28 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Nemo Header Card */}
-          <View className="flex-row items-center gap-3.5 rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF] p-4">
-            <Mascot size={58} state={isSaving ? "working" : meta.mascot} />
+          {/* Step Overview Card */}
+          <View className="flex-row items-center gap-3.5 rounded-3xl bg-[#F5F5F7] p-5">
+            <View className={`h-12 w-12 items-center justify-center rounded-2xl ${meta.badgeBg}`}>
+              {meta.icon}
+            </View>
             <View className="flex-1 gap-0.5">
-              <Text className="font-sans text-[18px] font-bold text-[#111827]">{meta.title}</Text>
-              <Text className="font-sans text-[13px] leading-4 text-[#4B5563]">
+              <Text className="font-sans text-[17px] font-bold text-[#111827]">{meta.title}</Text>
+              <Text className="font-sans text-[13px] leading-5 text-[#4B5563]">
                 {meta.subtitle}
               </Text>
             </View>
           </View>
 
           {errorMsg ? (
-            <View className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5">
-              <Text className="font-sans text-[13px] text-[#DC2626]">{errorMsg}</Text>
+            <View className="rounded-2xl bg-[#FEE2E2] px-4 py-3">
+              <Text className="font-sans text-[13px] font-medium text-[#DC2626]">{errorMsg}</Text>
             </View>
           ) : null}
 
@@ -362,87 +417,89 @@ function OnboardingForm({
             <Card
               variant="default"
               style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
+              className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
             >
-              <Card.Body className="gap-4 p-4">
-                <View className="gap-1">
-                  <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Name</Text>
-                  <Text className="font-sans text-[15px] font-semibold text-[#111827]">
+              <Card.Body className="gap-4 p-5">
+                <View className="flex-row items-center justify-between">
+                  <Text className="font-sans text-[12px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                    Account Name
+                  </Text>
+                  <Text className="font-sans text-[14px] font-bold text-[#111827]">
                     {user?.name || "Nemo User"}
                   </Text>
                 </View>
 
-                <Separator className="bg-[#F1F5F9]" />
+                <Separator className="bg-[#E5E7EB]" />
 
-                <View className="gap-2">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+                <View className="gap-2.5">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Age Range
                   </Text>
                   <View className="flex-row flex-wrap gap-2">
                     {AGE_RANGES.map((item) => {
                       const selected = ageRange === item;
                       return (
-                        <Pressable key={item} onPress={() => setAgeRange(item)}>
-                          <Chip
-                            size="md"
-                            variant={selected ? "primary" : "soft"}
-                            className={`rounded-full px-3.5 py-1.5 ${
-                              selected ? "bg-[#0047FF]" : "bg-[#F3F4F6]"
+                        <Chip
+                          key={item}
+                          size="md"
+                          variant={selected ? "primary" : "soft"}
+                          onPress={() => setAgeRange(item)}
+                          className={`rounded-full px-3.5 py-1.5 ${
+                            selected ? "bg-[#111827]" : "bg-white"
+                          }`}
+                        >
+                          <Chip.Label
+                            className={`font-sans text-[13px] font-semibold ${
+                              selected ? "text-white" : "text-[#374151]"
                             }`}
                           >
-                            <Chip.Label
-                              className={`font-sans text-[13px] font-medium ${
-                                selected ? "text-white" : "text-[#374151]"
-                              }`}
-                            >
-                              {item}
-                            </Chip.Label>
-                          </Chip>
-                        </Pressable>
+                            {item}
+                          </Chip.Label>
+                        </Chip>
                       );
                     })}
                   </View>
                 </View>
 
-                <View className="gap-2">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+                <View className="gap-2.5">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Employment Status
                   </Text>
                   <View className="flex-row flex-wrap gap-2">
                     {EMPLOYMENT_STATUSES.map((status) => {
                       const selected = employmentStatus === status;
                       return (
-                        <Pressable key={status} onPress={() => setEmploymentStatus(status)}>
-                          <Chip
-                            size="md"
-                            variant={selected ? "primary" : "soft"}
-                            className={`rounded-full px-3.5 py-1.5 ${
-                              selected ? "bg-[#0047FF]" : "bg-[#F3F4F6]"
+                        <Chip
+                          key={status}
+                          size="md"
+                          variant={selected ? "primary" : "soft"}
+                          onPress={() => setEmploymentStatus(status)}
+                          className={`rounded-full px-3.5 py-1.5 ${
+                            selected ? "bg-[#111827]" : "bg-white"
+                          }`}
+                        >
+                          <Chip.Label
+                            className={`font-sans text-[13px] font-semibold ${
+                              selected ? "text-white" : "text-[#374151]"
                             }`}
                           >
-                            <Chip.Label
-                              className={`font-sans text-[13px] font-medium ${
-                                selected ? "text-white" : "text-[#374151]"
-                              }`}
-                            >
-                              {status}
-                            </Chip.Label>
-                          </Chip>
-                        </Pressable>
+                            {status}
+                          </Chip.Label>
+                        </Chip>
                       );
                     })}
                   </View>
                 </View>
 
-                <View className="gap-1.5">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+                <View className="gap-2">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Occupation (Optional)
                   </Text>
                   <Input
                     value={occupation}
                     onChangeText={setOccupation}
                     placeholder="e.g. Software Engineer, Designer, Student"
-                    className="h-11 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-sans text-[14px] text-[#111827]"
+                    className="h-11 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 font-sans text-[14px] text-[#111827]"
                   />
                 </View>
               </Card.Body>
@@ -454,11 +511,11 @@ function OnboardingForm({
             <Card
               variant="default"
               style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
+              className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
             >
-              <Card.Body className="gap-4 p-4">
-                <View className="gap-1.5">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+              <Card.Body className="gap-4 p-5">
+                <View className="gap-2">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Monthly Income (USD $)
                   </Text>
                   <Input
@@ -466,91 +523,96 @@ function OnboardingForm({
                     onChangeText={setMonthlyIncomeText}
                     keyboardType="numeric"
                     placeholder="e.g. 4500"
-                    className="h-11 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-sans text-[15px] font-semibold text-[#111827]"
+                    className="h-11 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 font-sans text-[15px] font-semibold text-[#111827]"
                   />
                 </View>
 
-                <View className="gap-2">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+                <View className="gap-2.5">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Pay Frequency
                   </Text>
                   <View className="flex-row flex-wrap gap-2">
                     {PAY_FREQUENCIES.map((freq) => {
                       const selected = payFrequency === freq.id;
                       return (
-                        <Pressable key={freq.id} onPress={() => setPayFrequency(freq.id)}>
-                          <Chip
-                            size="md"
-                            variant={selected ? "primary" : "soft"}
-                            className={`rounded-full px-3.5 py-1.5 ${
-                              selected ? "bg-[#0047FF]" : "bg-[#F3F4F6]"
+                        <Chip
+                          key={freq.id}
+                          size="md"
+                          variant={selected ? "primary" : "soft"}
+                          onPress={() => setPayFrequency(freq.id)}
+                          className={`rounded-full px-3.5 py-1.5 ${
+                            selected ? "bg-[#111827]" : "bg-white"
+                          }`}
+                        >
+                          <Chip.Label
+                            className={`font-sans text-[13px] font-semibold ${
+                              selected ? "text-white" : "text-[#374151]"
                             }`}
                           >
-                            <Chip.Label
-                              className={`font-sans text-[13px] font-medium ${
-                                selected ? "text-white" : "text-[#374151]"
-                              }`}
-                            >
-                              {freq.label}
-                            </Chip.Label>
-                          </Chip>
-                        </Pressable>
+                            {freq.label}
+                          </Chip.Label>
+                        </Chip>
                       );
                     })}
                   </View>
                 </View>
 
-                <View className="gap-2">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+                <View className="gap-2.5">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Primary Income Source
                   </Text>
                   <View className="flex-row flex-wrap gap-2">
                     {INCOME_SOURCES.map((src) => {
                       const selected = primaryIncomeSource === src;
                       return (
-                        <Pressable key={src} onPress={() => setPrimaryIncomeSource(src)}>
-                          <Chip
-                            size="md"
-                            variant={selected ? "primary" : "soft"}
-                            className={`rounded-full px-3.5 py-1.5 ${
-                              selected ? "bg-[#0047FF]" : "bg-[#F3F4F6]"
+                        <Chip
+                          key={src}
+                          size="md"
+                          variant={selected ? "primary" : "soft"}
+                          onPress={() => setPrimaryIncomeSource(src)}
+                          className={`rounded-full px-3.5 py-1.5 ${
+                            selected ? "bg-[#111827]" : "bg-white"
+                          }`}
+                        >
+                          <Chip.Label
+                            className={`font-sans text-[13px] font-semibold ${
+                              selected ? "text-white" : "text-[#374151]"
                             }`}
                           >
-                            <Chip.Label
-                              className={`font-sans text-[13px] font-medium ${
-                                selected ? "text-white" : "text-[#374151]"
-                              }`}
-                            >
-                              {src}
-                            </Chip.Label>
-                          </Chip>
-                        </Pressable>
+                            {src}
+                          </Chip.Label>
+                        </Chip>
                       );
                     })}
                   </View>
                 </View>
 
-                <Separator className="bg-[#F1F5F9]" />
+                <Separator className="bg-[#E5E7EB]" />
 
-                <View className="gap-2">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+                <View className="gap-2.5">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Additional Income Sources (Optional)
                   </Text>
                   {additionalSources.map((item, idx) => (
                     <View
                       key={`${item.source}-${idx}`}
-                      className="flex-row items-center justify-between rounded-xl bg-[#F8FAFC] px-3 py-2"
+                      className="flex-row items-center justify-between rounded-2xl bg-white px-3.5 py-2.5"
                     >
-                      <Text className="font-sans text-[13px] font-medium text-[#111827]">
+                      <Text className="font-sans text-[13px] font-semibold text-[#111827]">
                         {item.source} · ${item.amount.toLocaleString()}
                       </Text>
-                      <Pressable
+                      <Button
+                        isIconOnly
+                        variant="ghost"
+                        size="sm"
                         onPress={() =>
                           setAdditionalSources((prev) => prev.filter((_, i) => i !== idx))
                         }
+                        accessibilityLabel={`Remove ${item.source}`}
+                        className="h-8 w-8 rounded-full"
                       >
-                        <Trash9 size={16} color="#EF4444" />
-                      </Pressable>
+                        <Trash9 size={16} color="#DC2626" />
+                      </Button>
                     </View>
                   ))}
 
@@ -559,24 +621,24 @@ function OnboardingForm({
                       value={newSourceName}
                       onChangeText={setNewSourceName}
                       placeholder="Source (e.g. Side gig)"
-                      className="h-10 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 font-sans text-[13px]"
+                      className="h-10 flex-1 rounded-2xl border border-[#E5E7EB] bg-white px-3 font-sans text-[13px] text-[#111827]"
                     />
                     <Input
                       value={newSourceAmount}
                       onChangeText={setNewSourceAmount}
                       keyboardType="numeric"
                       placeholder="$"
-                      className="h-10 w-24 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 font-sans text-[13px]"
+                      className="h-10 w-24 rounded-2xl border border-[#E5E7EB] bg-white px-3 font-sans text-[13px] text-[#111827]"
                     />
                     <Button
                       isIconOnly
                       size="sm"
-                      variant="outline"
+                      variant="primary"
                       onPress={handleAddExtraSource}
                       accessibilityLabel="Add income source"
-                      className="h-10 w-10 rounded-xl border-[#E5E7EB] bg-white"
+                      className="h-10 w-10 rounded-full bg-[#111827]"
                     >
-                      <Plus size={16} color="#0047FF" />
+                      <Plus size={16} color="#FFFFFF" />
                     </Button>
                   </View>
                 </View>
@@ -589,21 +651,21 @@ function OnboardingForm({
             <Card
               variant="default"
               style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
+              className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
             >
-              <Card.Body className="gap-3.5 p-4">
-                <View className="flex-row items-center justify-between rounded-xl bg-[#F8FAFC] px-3.5 py-2.5">
+              <Card.Body className="gap-3.5 p-5">
+                <View className="flex-row items-center justify-between rounded-2xl bg-white px-4 py-3">
                   <Text className="font-sans text-[13px] font-medium text-[#6B7280]">
                     Estimated Monthly Total
                   </Text>
-                  <Text className="font-sans text-[16px] font-bold text-[#111827]">
+                  <Text className="font-sans text-[18px] font-bold text-[#111827]">
                     ${totalMonthlyExpenses.toLocaleString()}
                   </Text>
                 </View>
 
                 {EXPENSE_CATEGORIES.map((cat) => (
                   <View key={cat.key} className="flex-row items-center justify-between gap-3">
-                    <Text className="font-sans flex-1 text-[13px] font-medium text-[#374151]">
+                    <Text className="font-sans flex-1 text-[14px] font-medium text-[#111827]">
                       {cat.label}
                     </Text>
                     <Input
@@ -613,7 +675,7 @@ function OnboardingForm({
                       }
                       keyboardType="numeric"
                       placeholder={cat.placeholder}
-                      className="h-10 w-28 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-right font-sans text-[14px] font-medium text-[#111827]"
+                      className="h-10 w-28 rounded-2xl border border-[#E5E7EB] bg-white px-3 text-right font-sans text-[14px] font-semibold text-[#111827]"
                     />
                   </View>
                 ))}
@@ -626,11 +688,11 @@ function OnboardingForm({
             <Card
               variant="default"
               style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
+              className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
             >
-              <Card.Body className="gap-4 p-4">
-                <View className="gap-1.5">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+              <Card.Body className="gap-4 p-5">
+                <View className="gap-2">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Current Savings ($)
                   </Text>
                   <Input
@@ -638,12 +700,12 @@ function OnboardingForm({
                     onChangeText={setCurrentSavingsText}
                     keyboardType="numeric"
                     placeholder="e.g. 5000"
-                    className="h-11 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-sans text-[14px] text-[#111827]"
+                    className="h-11 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 font-sans text-[14px] text-[#111827]"
                   />
                 </View>
 
-                <View className="gap-1.5">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+                <View className="gap-2">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Existing Total Debt ($)
                   </Text>
                   <Input
@@ -651,12 +713,12 @@ function OnboardingForm({
                     onChangeText={setExistingDebtText}
                     keyboardType="numeric"
                     placeholder="e.g. 2500 (0 if none)"
-                    className="h-11 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-sans text-[14px] text-[#111827]"
+                    className="h-11 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 font-sans text-[14px] text-[#111827]"
                   />
                 </View>
 
-                <View className="gap-1.5">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+                <View className="gap-2">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Monthly Debt Repayments ($)
                   </Text>
                   <Input
@@ -664,12 +726,12 @@ function OnboardingForm({
                     onChangeText={setMonthlyDebtRepaymentText}
                     keyboardType="numeric"
                     placeholder="e.g. 250"
-                    className="h-11 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-sans text-[14px] text-[#111827]"
+                    className="h-11 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 font-sans text-[14px] text-[#111827]"
                   />
                 </View>
 
-                <View className="gap-1.5">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
+                <View className="gap-2">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
                     Other Regular Commitments ($/mo)
                   </Text>
                   <Input
@@ -677,7 +739,7 @@ function OnboardingForm({
                     onChangeText={setOtherCommitmentsText}
                     keyboardType="numeric"
                     placeholder="e.g. 150"
-                    className="h-11 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-sans text-[14px] text-[#111827]"
+                    className="h-11 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 font-sans text-[14px] text-[#111827]"
                   />
                 </View>
               </Card.Body>
@@ -686,125 +748,122 @@ function OnboardingForm({
 
           {/* STEP 5: GOALS & CHALLENGES */}
           {step === 5 ? (
-            <Card
-              variant="default"
-              style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
-            >
-              <Card.Body className="gap-4 p-4">
-                <View className="gap-2">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
-                    Financial Goals
-                  </Text>
-                  <View className="flex-row flex-wrap gap-2">
-                    {FINANCIAL_GOALS.map((goal) => {
-                      const selected = financialGoals.includes(goal);
-                      return (
-                        <Pressable
-                          key={goal}
-                          onPress={() => toggleSelection(financialGoals, goal, setFinancialGoals)}
-                        >
+            <View className="gap-4">
+              <Card
+                variant="default"
+                style={{ shadowOpacity: 0, elevation: 0 }}
+                className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
+              >
+                <Card.Body className="gap-4 p-5">
+                  <View className="gap-2.5">
+                    <Text className="font-sans text-[14px] font-semibold text-[#111827]">
+                      Financial Goals
+                    </Text>
+                    <View className="flex-row flex-wrap gap-2">
+                      {FINANCIAL_GOALS.map((goal) => {
+                        const selected = financialGoals.includes(goal);
+                        return (
                           <Chip
+                            key={goal}
                             size="md"
                             variant={selected ? "primary" : "soft"}
+                            onPress={() => toggleSelection(financialGoals, goal, setFinancialGoals)}
                             className={`rounded-full px-3.5 py-1.5 ${
-                              selected ? "bg-[#0047FF]" : "bg-[#F3F4F6]"
+                              selected ? "bg-[#0047FF]" : "bg-white"
                             }`}
                           >
                             <Chip.Label
-                              className={`font-sans text-[12px] font-medium ${
+                              className={`font-sans text-[12px] font-semibold ${
                                 selected ? "text-white" : "text-[#374151]"
                               }`}
                             >
                               {goal}
                             </Chip.Label>
                           </Chip>
-                        </Pressable>
-                      );
-                    })}
+                        );
+                      })}
+                    </View>
                   </View>
-                </View>
 
-                <Separator className="bg-[#F1F5F9]" />
+                  <Separator className="bg-[#E5E7EB]" />
 
-                <View className="gap-2">
-                  <Text className="font-sans text-[13px] font-semibold text-[#111827]">
-                    Current Financial Challenges
-                  </Text>
-                  <View className="flex-row flex-wrap gap-2">
-                    {FINANCIAL_CHALLENGES.map((challenge) => {
-                      const selected = financialChallenges.includes(challenge);
-                      return (
-                        <Pressable
-                          key={challenge}
-                          onPress={() =>
-                            toggleSelection(financialChallenges, challenge, setFinancialChallenges)
-                          }
-                        >
+                  <View className="gap-2.5">
+                    <Text className="font-sans text-[14px] font-semibold text-[#111827]">
+                      Current Financial Challenges
+                    </Text>
+                    <View className="flex-row flex-wrap gap-2">
+                      {FINANCIAL_CHALLENGES.map((challenge) => {
+                        const selected = financialChallenges.includes(challenge);
+                        return (
                           <Chip
+                            key={challenge}
                             size="md"
                             variant={selected ? "primary" : "soft"}
+                            onPress={() =>
+                              toggleSelection(
+                                financialChallenges,
+                                challenge,
+                                setFinancialChallenges,
+                              )
+                            }
                             className={`rounded-full px-3.5 py-1.5 ${
-                              selected ? "bg-[#0047FF]" : "bg-[#F3F4F6]"
+                              selected ? "bg-[#111827]" : "bg-white"
                             }`}
                           >
                             <Chip.Label
-                              className={`font-sans text-[12px] font-medium ${
+                              className={`font-sans text-[12px] font-semibold ${
                                 selected ? "text-white" : "text-[#374151]"
                               }`}
                             >
                               {challenge}
                             </Chip.Label>
                           </Chip>
-                        </Pressable>
-                      );
-                    })}
+                        );
+                      })}
+                    </View>
                   </View>
-                </View>
+                </Card.Body>
+              </Card>
 
-                <Separator className="bg-[#F1F5F9]" />
-
-                <View className="gap-2.5 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5">
-                  <View className="flex-row items-center gap-2.5">
-                    <View className="h-9 w-9 items-center justify-center rounded-full bg-white">
-                      <FileText size={18} color="#0047FF" />
+              <PressableFeedback
+                onPress={() => router.push("/onboarding/statement" as Href)}
+                accessibilityRole="button"
+                accessibilityLabel="Import Bank Statement PDF"
+                className="overflow-hidden rounded-3xl bg-[#F5F5F7] p-5"
+              >
+                <PressableFeedback.Highlight />
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1 flex-row items-center gap-3.5">
+                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#BFE3FF]">
+                      <FileText size={19} color="#111827" />
                     </View>
                     <View className="flex-1">
-                      <Text className="font-sans text-[13px] font-bold text-[#111827]">
-                        Optional: Import Bank Statement
-                      </Text>
-                      <Text className="font-sans text-[11px] text-[#4B5563]">
-                        Upload a PDF statement so Nemo can extract your real transactions.
+                      <Text className="font-sans text-[15px] font-bold text-[#111827]">
+                        Import Bank Statement (PDF)
                       </Text>
                     </View>
                   </View>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onPress={() => router.push("/onboarding/statement" as Href)}
-                    className="h-9 rounded-full border-[#BFDBFE] bg-white"
-                  >
-                    <Button.Label className="font-sans text-[12px] font-semibold text-[#0047FF]">
-                      Upload PDF Statement
-                    </Button.Label>
-                  </Button>
+                  <ChevronRight size={18} color="#6B7280" />
                 </View>
-              </Card.Body>
-            </Card>
+              </PressableFeedback>
+            </View>
           ) : null}
         </ScrollView>
 
-        {/* Bottom Navigation Bar */}
-        <View className="flex-row items-center gap-3 border-t border-[#E5E7EB] bg-white px-5 py-3.5">
+        {/* Bottom Action Bar */}
+        <View className="flex-row items-center gap-2.5 bg-white px-5 pt-2 pb-4">
           {step > 1 || isEditMode ? (
             <Button
-              variant="outline"
+              variant="secondary"
               size="lg"
               onPress={handleBack}
               isDisabled={isSaving}
-              className="h-12 flex-1 rounded-full border-[#E5E7EB] bg-white"
+              className="h-[52px] flex-1 rounded-full bg-[#F3F4F6]"
             >
-              <Button.Label className="font-sans text-[14px] font-semibold text-[#111827]">
+              <Button.Label
+                numberOfLines={1}
+                className="font-sans text-[14px] font-semibold text-[#111827]"
+              >
                 Back
               </Button.Label>
             </Button>
@@ -816,9 +875,12 @@ function OnboardingForm({
               size="lg"
               onPress={() => void handleNext()}
               isDisabled={isSaving}
-              className="h-12 flex-[2] rounded-full bg-[#0047FF]"
+              className="h-[52px] flex-[2] rounded-full bg-[#111827]"
             >
-              <Button.Label className="font-sans text-[14px] font-semibold text-white">
+              <Button.Label
+                numberOfLines={1}
+                className="font-sans text-[14px] font-semibold text-white"
+              >
                 {isSaving ? "Saving..." : "Continue"}
               </Button.Label>
             </Button>
@@ -828,9 +890,12 @@ function OnboardingForm({
               size="lg"
               onPress={() => void handleFinish()}
               isDisabled={isSaving}
-              className="h-12 flex-[2] rounded-full bg-[#0047FF]"
+              className="h-[52px] flex-[2] rounded-full bg-[#111827]"
             >
-              <Button.Label className="font-sans text-[14px] font-semibold text-white">
+              <Button.Label
+                numberOfLines={1}
+                className="font-sans text-[14px] font-semibold text-white"
+              >
                 {isSaving ? "Finishing..." : "Finish Setup"}
               </Button.Label>
             </Button>

@@ -3,6 +3,11 @@ import { extractText } from "unpdf";
 import { getDefaultModel } from "../../ai/index.js";
 import { and, db, eq, incomes, transactions } from "../../db/index.js";
 import { AppError } from "../../middleware/error-handler.js";
+import { getFinanceSummary } from "../finance/finance.service.js";
+import {
+  notifyBudgetAndCashflowEvents,
+  notifyStatementImported,
+} from "../notifications/notifications.service.js";
 import {
   type ConfirmStatementInput,
   type StatementExtractionResult,
@@ -87,7 +92,7 @@ export async function parseBankStatementPdf(
 }
 
 export async function confirmStatementTransactions(userId: string, input: ConfirmStatementInput) {
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     if (input.replaceOnboardingEstimates) {
       await tx
         .delete(transactions)
@@ -130,4 +135,15 @@ export async function confirmStatementTransactions(userId: string, input: Confir
       importedCount: inserted.length,
     };
   });
+
+  await notifyStatementImported(userId, result.importedCount);
+  const summary = await getFinanceSummary(userId);
+  await notifyBudgetAndCashflowEvents(userId, {
+    currency: summary.currency,
+    totalMonthlyIncome: summary.totalMonthlyIncome,
+    availableBalance: summary.availableBalance,
+    budgetStatus: summary.budgetStatus,
+  });
+
+  return result;
 }

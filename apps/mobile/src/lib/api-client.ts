@@ -32,7 +32,17 @@ export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<
   });
 
   const text = await response.text();
-  const data = text ? (JSON.parse(text) as unknown) : null;
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text) as unknown;
+    } catch {
+      if (!response.ok) {
+        throw new Error(`Server error (${response.status}): ${text.slice(0, 120).trim()}`);
+      }
+      throw new Error(`Invalid JSON response from server (${response.status})`);
+    }
+  }
 
   if (!response.ok) {
     const errObj = data as { error?: { message?: string }; message?: string } | null;

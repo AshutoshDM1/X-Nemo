@@ -17,8 +17,29 @@ if (!betterAuthUrl) {
 
 const isHttps = betterAuthUrl.startsWith("https://");
 const cookieDomain = process.env.COOKIE_DOMAIN;
-const googleClientId = process.env.GOOGLE_CLIENT_ID;
-const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+const githubClientId = process.env.GITHUB_CLIENT_ID?.trim();
+const githubClientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
+
+const socialProviders = {
+  ...(googleClientId && googleClientSecret
+    ? {
+        google: {
+          clientId: googleClientId,
+          clientSecret: googleClientSecret,
+        },
+      }
+    : {}),
+  ...(githubClientId && githubClientSecret
+    ? {
+        github: {
+          clientId: githubClientId,
+          clientSecret: githubClientSecret,
+        },
+      }
+    : {}),
+};
 
 export const auth = betterAuth({
   secret: betterAuthSecret,
@@ -58,16 +79,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
-  ...(googleClientId && googleClientSecret
-    ? {
-        socialProviders: {
-          google: {
-            clientId: googleClientId,
-            clientSecret: googleClientSecret,
-          },
-        },
-      }
-    : {}),
+  ...(Object.keys(socialProviders).length > 0 ? { socialProviders } : {}),
   onError: (error: any) => {
     console.error("Better Auth Error:", error.message);
     return {

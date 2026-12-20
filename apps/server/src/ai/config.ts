@@ -5,6 +5,8 @@ import { requireEnv } from "../config/env.js";
  */
 export const DEFAULT_AI_MODEL_ID = "openai/gpt-4.1-mini" as const;
 
+export const DEFAULT_TRANSCRIPTION_MODEL_ID = "openai/whisper-1" as const;
+
 export const AI_PROVIDER_NAME = "vercel-ai-gateway" as const;
 
 /**

@@ -1,12 +1,26 @@
 import * as DocumentPicker from "expo-document-picker";
 import { type Href, useRouter } from "expo-router";
-import { Button, Card, Chip, Input, Separator, Switch } from "heroui-native";
+import {
+  Button,
+  Card,
+  Chip,
+  Input,
+  PressableFeedback,
+  Separator,
+  Spinner,
+  Switch,
+} from "heroui-native";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowDownLeft, ArrowUpRight, FileText, Trash9, Upload } from "reicon-react-native";
-import { Mascot } from "@/components/mascot";
-import { BackArrowIcon } from "@/modules/dashboard";
+import {
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowUpRight,
+  FileText,
+  Trash9,
+  Upload,
+} from "reicon-react-native";
 import {
   confirmStatementImport,
   type ExtractedTransaction,
@@ -48,6 +62,14 @@ export function StatementUploadScreen() {
   const [summary, setSummary] = useState<StatementSummary | null>(null);
   const [pageCount, setPageCount] = useState<number>(0);
   const [replaceEstimates, setReplaceEstimates] = useState(true);
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace("/onboarding" as Href);
+  };
 
   const handlePickPdf = async () => {
     setErrorMsg(null);
@@ -139,32 +161,28 @@ export function StatementUploadScreen() {
     transactions?.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0) ?? 0;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#F8FAFC" }} edges={["top", "bottom"]}>
-      {/* Header */}
-      <View className="flex-row items-center justify-between border-b border-[#E5E7EB] bg-white px-5 py-3">
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top", "bottom"]}>
+      {/* Top Bar Header */}
+      <View className="flex-row items-center gap-3 bg-white px-5 pt-2 pb-3">
         <Button
           isIconOnly
-          variant="outline"
+          variant="secondary"
           size="sm"
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace("/onboarding" as Href)
-          }
-          accessibilityLabel="Back"
-          className="h-10 w-10 rounded-full border-[#E5E7EB] bg-white"
+          onPress={handleBack}
+          accessibilityLabel="Back to onboarding"
+          className="h-10 w-10 rounded-full bg-[#F3F4F6]"
         >
-          <BackArrowIcon size={18} color="#111827" />
+          <ArrowLeft size={18} color="#111827" />
         </Button>
 
-        <Text className="font-sans text-[16px] font-bold text-[#111827]">
-          Bank Statement Import
+        <Text className="font-sans text-[22px] font-bold tracking-tight text-[#111827]">
+          Bank Statement
         </Text>
-
-        <View className="h-10 w-10" />
       </View>
 
       <ScrollView
         className="flex-1 px-5"
-        contentContainerStyle={{ gap: 16, paddingTop: 16, paddingBottom: 32 }}
+        contentContainerStyle={{ gap: 16, paddingTop: 8, paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
       >
         {/* Processing State */}
@@ -172,14 +190,14 @@ export function StatementUploadScreen() {
           <Card
             variant="default"
             style={{ shadowOpacity: 0, elevation: 0 }}
-            className="rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF] shadow-none"
+            className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
           >
-            <Card.Body className="items-center gap-3 px-5 py-10">
-              <Mascot size={96} state="working" />
-              <Text className="font-sans text-center text-[17px] font-bold text-[#111827]">
-                Nemo is reading your statement...
+            <Card.Body className="items-center gap-3 px-5 py-12">
+              <Spinner size="lg" />
+              <Text className="font-sans mt-2 text-center text-[17px] font-bold text-[#111827]">
+                Reading your statement...
               </Text>
-              <Text className="font-sans text-center text-[13px] leading-5 text-[#4B5563]">
+              <Text className="font-sans text-center text-[13px] leading-5 text-[#6B7280]">
                 Extracting transaction dates, amounts, and categories from {pickedFile?.name}.
               </Text>
             </Card.Body>
@@ -187,11 +205,13 @@ export function StatementUploadScreen() {
         ) : null}
 
         {errorMsg ? (
-          <View className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4">
+          <View className="rounded-2xl bg-[#FEE2E2] px-4 py-3">
             <Text className="font-sans text-[13px] font-semibold text-[#DC2626]">
               Could not process statement
             </Text>
-            <Text className="font-sans mt-1 text-[13px] leading-5 text-[#991B1B]">{errorMsg}</Text>
+            <Text className="font-sans mt-0.5 text-[13px] leading-5 text-[#991B1B]">
+              {errorMsg}
+            </Text>
           </View>
         ) : null}
 
@@ -200,27 +220,35 @@ export function StatementUploadScreen() {
           <Card
             variant="default"
             style={{ shadowOpacity: 0, elevation: 0 }}
-            className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
+            className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
           >
             <Card.Body className="items-center gap-4 p-5">
-              <View className="h-14 w-14 items-center justify-center rounded-full bg-[#EFF6FF]">
-                <Upload size={26} color="#0047FF" />
-              </View>
+              <PressableFeedback
+                onPress={() => void handlePickPdf()}
+                accessibilityRole="button"
+                accessibilityLabel="Choose PDF bank statement"
+                className="w-full items-center gap-3 overflow-hidden rounded-2xl bg-white p-5"
+              >
+                <PressableFeedback.Highlight />
+                <View className="h-14 w-14 items-center justify-center rounded-2xl bg-[#BFE3FF]">
+                  <Upload size={24} color="#111827" />
+                </View>
 
-              <View className="items-center gap-1">
-                <Text className="font-sans text-center text-[17px] font-bold text-[#111827]">
-                  Upload your latest PDF statement
-                </Text>
-                <Text className="font-sans text-center text-[13px] leading-5 text-[#6B7280]">
-                  Nemo extracts transactions and builds a summary you can review before saving.
-                </Text>
-              </View>
+                <View className="items-center gap-1">
+                  <Text className="font-sans text-center text-[17px] font-bold text-[#111827]">
+                    Upload your latest PDF statement
+                  </Text>
+                  <Text className="font-sans text-center text-[13px] leading-5 text-[#6B7280]">
+                    Nemo extracts transactions you can review before saving.
+                  </Text>
+                </View>
+              </PressableFeedback>
 
               {pickedFile ? (
-                <View className="w-full flex-row items-center justify-between rounded-xl border border-[#DBEAFE] bg-[#F8FAFC] p-3.5">
+                <View className="w-full flex-row items-center justify-between gap-2 rounded-2xl bg-white p-3.5">
                   <View className="flex-1 flex-row items-center gap-3">
-                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EFF6FF]">
-                      <FileText size={20} color="#0047FF" />
+                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#BFE3FF]">
+                      <FileText size={19} color="#111827" />
                     </View>
                     <View className="flex-1">
                       <Text
@@ -230,15 +258,20 @@ export function StatementUploadScreen() {
                         {pickedFile.name}
                       </Text>
                       <Text className="font-sans text-[12px] text-[#6B7280]">
-                        {formatFileSize(pickedFile.size)} · Ready to analyze
+                        {formatFileSize(pickedFile.size)}
                       </Text>
                     </View>
                   </View>
-                  <Pressable onPress={() => void handlePickPdf()}>
-                    <Text className="font-sans text-[12px] font-semibold text-[#0047FF]">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => void handlePickPdf()}
+                    className="h-8 rounded-full bg-[#F3F4F6] px-3"
+                  >
+                    <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
                       Change
-                    </Text>
-                  </Pressable>
+                    </Button.Label>
+                  </Button>
                 </View>
               ) : null}
 
@@ -248,10 +281,13 @@ export function StatementUploadScreen() {
                     variant="primary"
                     size="lg"
                     onPress={() => void handleAnalyze()}
-                    className="h-12 w-full rounded-full bg-[#0047FF]"
+                    className="h-[52px] w-full rounded-full bg-[#111827]"
                   >
-                    <Button.Label className="font-sans text-[14px] font-semibold text-white">
-                      Analyze Statement with Nemo
+                    <Button.Label
+                      numberOfLines={1}
+                      className="font-sans text-[14px] font-semibold text-white"
+                    >
+                      Analyze Statement
                     </Button.Label>
                   </Button>
                 ) : (
@@ -259,9 +295,12 @@ export function StatementUploadScreen() {
                     variant="primary"
                     size="lg"
                     onPress={() => void handlePickPdf()}
-                    className="h-12 w-full rounded-full bg-[#0047FF]"
+                    className="h-[52px] w-full rounded-full bg-[#111827]"
                   >
-                    <Button.Label className="font-sans text-[14px] font-semibold text-white">
+                    <Button.Label
+                      numberOfLines={1}
+                      className="font-sans text-[14px] font-semibold text-white"
+                    >
                       Choose PDF File
                     </Button.Label>
                   </Button>
@@ -270,12 +309,10 @@ export function StatementUploadScreen() {
                 <Button
                   variant="ghost"
                   size="md"
-                  onPress={() =>
-                    router.canGoBack() ? router.back() : router.replace("/onboarding" as Href)
-                  }
+                  onPress={handleBack}
                   className="h-10 w-full rounded-full"
                 >
-                  <Button.Label className="font-sans text-[13px] font-medium text-[#6B7280]">
+                  <Button.Label className="font-sans text-[13px] font-semibold text-[#6B7280]">
                     Skip & continue manually
                   </Button.Label>
                 </Button>
@@ -284,37 +321,46 @@ export function StatementUploadScreen() {
           </Card>
         ) : null}
 
-        {/* Stage 3: Review & Edit Extracted Transactions */}
+        {/* Stage 2: Review & Edit Extracted Transactions */}
         {!isParsing && transactions ? (
           <>
             <Card
               variant="default"
               style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF] shadow-none"
+              className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
             >
-              <Card.Body className="gap-3 p-4">
+              <Card.Body className="gap-3.5 p-5">
                 <View className="flex-row items-center justify-between">
-                  <Text className="font-sans text-[15px] font-bold text-[#111827]">
-                    Statement Summary ({pageCount} {pageCount === 1 ? "page" : "pages"})
+                  <Text className="font-sans text-[17px] font-bold text-[#111827]">
+                    Summary ({pageCount} {pageCount === 1 ? "page" : "pages"})
                   </Text>
-                  <Pressable onPress={() => void handlePickPdf()}>
-                    <Text className="font-sans text-[12px] font-semibold text-[#0047FF]">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => void handlePickPdf()}
+                    className="h-8 rounded-full bg-white px-3"
+                  >
+                    <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
                       Upload another
-                    </Text>
-                  </Pressable>
+                    </Button.Label>
+                  </Button>
                 </View>
 
-                <View className="flex-row gap-2.5">
-                  <View className="flex-1 rounded-xl bg-white p-3">
-                    <Text className="font-sans text-[11px] text-[#6B7280]">Income</Text>
-                    <Text className="font-sans mt-0.5 text-[16px] font-bold text-[#059669]">
+                <View className="flex-row gap-3">
+                  <View className="flex-1 rounded-2xl bg-[#B3F7D0] px-4 py-3.5">
+                    <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
+                      Income
+                    </Text>
+                    <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
                       +$
                       {totalExtractedIncome.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                     </Text>
                   </View>
-                  <View className="flex-1 rounded-xl bg-white p-3">
-                    <Text className="font-sans text-[11px] text-[#6B7280]">Expenses</Text>
-                    <Text className="font-sans mt-0.5 text-[16px] font-bold text-[#DC2626]">
+                  <View className="flex-1 rounded-2xl bg-[#FEE2E2] px-4 py-3.5">
+                    <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
+                      Expenses
+                    </Text>
+                    <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
                       -$
                       {totalExtractedExpenses.toLocaleString(undefined, {
                         maximumFractionDigits: 2,
@@ -324,63 +370,59 @@ export function StatementUploadScreen() {
                 </View>
 
                 {summary?.note ? (
-                  <Text className="font-sans text-[12px] leading-4 text-[#374151]">
+                  <Text className="font-sans text-[12px] leading-4 text-[#4B5563]">
                     {summary.note}
                   </Text>
                 ) : null}
               </Card.Body>
             </Card>
 
-            <View className="flex-row items-center justify-between rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3">
-              <View className="flex-1 pr-3">
-                <Text className="font-sans text-[13px] font-semibold text-[#111827]">
-                  Replace onboarding estimates
-                </Text>
-                <Text className="font-sans text-[11px] text-[#6B7280]">
-                  Use these actual statement items instead of rough estimates
-                </Text>
-              </View>
+            <View className="flex-row items-center justify-between rounded-3xl bg-[#F5F5F7] px-5 py-4">
+              <Text className="font-sans flex-1 pr-3 text-[14px] font-semibold text-[#111827]">
+                Replace onboarding estimates
+              </Text>
               <Switch isSelected={replaceEstimates} onSelectedChange={setReplaceEstimates} />
             </View>
 
             <Card
               variant="default"
               style={{ shadowOpacity: 0, elevation: 0 }}
-              className="rounded-2xl border border-[#E5E7EB] bg-white shadow-none"
+              className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
             >
-              <Card.Body className="gap-3 p-4">
-                <Text className="font-sans text-[14px] font-bold text-[#111827]">
+              <Card.Body className="gap-3.5 p-5">
+                <Text className="font-sans text-[17px] font-bold text-[#111827]">
                   Review Transactions ({transactions.length})
-                </Text>
-                <Text className="font-sans text-[11px] text-[#6B7280]">
-                  Tap a category chip to change it, or edit descriptions and amounts below.
                 </Text>
 
                 {transactions.map((tx, idx) => (
                   <View key={`${tx.date}-${idx}`} className="gap-2.5">
-                    {idx > 0 ? <Separator className="bg-[#F1F5F9]" /> : null}
+                    {idx > 0 ? <Separator className="bg-[#E5E7EB]" /> : null}
                     <View className="flex-row items-center justify-between gap-2">
-                      <Pressable
+                      <Button
+                        isIconOnly
+                        size="sm"
+                        variant="secondary"
                         onPress={() =>
                           handleUpdateRow(idx, {
                             type: tx.type === "income" ? "expense" : "income",
                           })
                         }
-                        className={`h-8 w-8 items-center justify-center rounded-full ${
-                          tx.type === "income" ? "bg-[#D1FAE5]" : "bg-[#FEE2E2]"
+                        accessibilityLabel="Toggle transaction type"
+                        className={`h-9 w-9 rounded-xl ${
+                          tx.type === "income" ? "bg-[#B3F7D0]" : "bg-[#FEE2E2]"
                         }`}
                       >
                         {tx.type === "income" ? (
-                          <ArrowDownLeft size={15} color="#059669" />
+                          <ArrowDownLeft size={16} color="#111827" />
                         ) : (
-                          <ArrowUpRight size={15} color="#DC2626" />
+                          <ArrowUpRight size={16} color="#DC2626" />
                         )}
-                      </Pressable>
+                      </Button>
 
                       <Input
                         value={tx.description}
                         onChangeText={(val) => handleUpdateRow(idx, { description: val })}
-                        className="h-9 flex-1 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 font-sans text-[13px] text-[#111827]"
+                        className="h-9 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-2.5 font-sans text-[13px] text-[#111827]"
                       />
 
                       <Input
@@ -392,23 +434,35 @@ export function StatementUploadScreen() {
                           });
                         }}
                         keyboardType="numeric"
-                        className="h-9 w-20 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-2 text-right font-sans text-[13px] font-semibold text-[#111827]"
+                        className="h-9 w-20 rounded-xl border border-[#E5E7EB] bg-white px-2 text-right font-sans text-[13px] font-semibold text-[#111827]"
                       />
 
-                      <Pressable onPress={() => handleRemoveRow(idx)}>
-                        <Trash9 size={16} color="#EF4444" />
-                      </Pressable>
+                      <Button
+                        isIconOnly
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => handleRemoveRow(idx)}
+                        accessibilityLabel="Remove transaction"
+                        className="h-8 w-8 rounded-full"
+                      >
+                        <Trash9 size={16} color="#DC2626" />
+                      </Button>
                     </View>
 
-                    <View className="flex-row items-center justify-between pl-10">
-                      <Text className="font-sans text-[11px] text-[#9CA3AF]">{tx.date}</Text>
-                      <Pressable onPress={() => handleCycleCategory(idx)}>
-                        <Chip size="sm" variant="soft" className="rounded-full bg-[#F3F4F6] px-2.5">
-                          <Chip.Label className="font-sans text-[11px] font-medium capitalize text-[#374151]">
-                            {tx.category}
-                          </Chip.Label>
-                        </Chip>
-                      </Pressable>
+                    <View className="flex-row items-center justify-between pl-11">
+                      <Text className="font-sans text-[11px] font-medium text-[#6B7280]">
+                        {tx.date}
+                      </Text>
+                      <Chip
+                        size="sm"
+                        variant="soft"
+                        onPress={() => handleCycleCategory(idx)}
+                        className="rounded-full bg-white px-3"
+                      >
+                        <Chip.Label className="font-sans text-[11px] font-semibold capitalize text-[#111827]">
+                          {tx.category}
+                        </Chip.Label>
+                      </Chip>
                     </View>
                   </View>
                 ))}
@@ -419,15 +473,18 @@ export function StatementUploadScreen() {
       </ScrollView>
 
       {!isParsing && transactions && transactions.length > 0 ? (
-        <View className="border-t border-[#E5E7EB] bg-white px-5 py-3.5">
+        <View className="bg-white px-5 pt-2 pb-4">
           <Button
             variant="primary"
             size="lg"
             onPress={() => void handleConfirmImport()}
             isDisabled={isImporting}
-            className="h-12 w-full rounded-full bg-[#0047FF]"
+            className="h-[52px] w-full rounded-full bg-[#111827]"
           >
-            <Button.Label className="font-sans text-[14px] font-semibold text-white">
+            <Button.Label
+              numberOfLines={1}
+              className="font-sans text-[14px] font-semibold text-white"
+            >
               {isImporting
                 ? "Importing..."
                 : `Import ${transactions.length} Transaction${transactions.length === 1 ? "" : "s"}`}

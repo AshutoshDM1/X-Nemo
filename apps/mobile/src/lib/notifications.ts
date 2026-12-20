@@ -85,24 +85,36 @@ export async function syncScheduledReminders(prefs: NotificationPreferencesInput
   }
 }
 
-export async function triggerSpendingAlertNotification(alert: {
-  category: string;
-  percent: number;
-  isOverBudget: boolean;
+export async function presentLocalNotificationPopup(notification: {
+  title: string;
+  body: string;
+  route?: string | null;
 }): Promise<void> {
   if (Platform.OS === "web") return;
   const granted = await requestNotificationPermissions();
   if (!granted) return;
 
-  const label = alert.category === "overall" ? "monthly" : alert.category;
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: alert.isOverBudget ? `Over ${label} budget!` : `${label} budget at ${alert.percent}%`,
-      body: alert.isOverBudget
-        ? `You've exceeded your ${label} budget limit. Tap to review.`
-        : `You've used ${alert.percent}% of your ${label} budget this month.`,
-      data: { route: "/(tabs)/transactions" },
+      title: notification.title,
+      body: notification.body,
+      data: { route: notification.route ?? "/notifications" },
     },
     trigger: null,
+  });
+}
+
+export async function triggerSpendingAlertNotification(alert: {
+  category: string;
+  percent: number;
+  isOverBudget: boolean;
+}): Promise<void> {
+  const label = alert.category === "overall" ? "monthly" : alert.category;
+  await presentLocalNotificationPopup({
+    title: alert.isOverBudget ? `Over ${label} budget!` : `${label} budget at ${alert.percent}%`,
+    body: alert.isOverBudget
+      ? `You've exceeded your ${label} budget limit. Tap to review.`
+      : `You've used ${alert.percent}% of your ${label} budget this month.`,
+    route: "/(tabs)/transactions",
   });
 }

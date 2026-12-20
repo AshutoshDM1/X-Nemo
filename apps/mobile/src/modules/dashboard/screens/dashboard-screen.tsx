@@ -8,12 +8,14 @@ import { useAuth } from "@/modules/auth";
 import {
   ChatComposer,
   DashboardHeader,
-  HistoryDrawer,
+  HistorySheet,
+  MarkdownText,
   NemoOrb,
   PromptChips,
   ToolExecutionCard,
 } from "../components";
 import { useNemoChat } from "../hooks/use-nemo-chat";
+import { useVoiceRecorder } from "../hooks/use-voice-recorder";
 
 export function DashboardScreen() {
   const router = useRouter();
@@ -33,6 +35,8 @@ export function DashboardScreen() {
     refreshConversations,
     selectConversation,
     removeConversation,
+    respondToConfirmation,
+    respondToSelection,
   } = useNemoChat(Boolean(user));
 
   const [draftInput, setDraftInput] = useState<string | null>(null);
@@ -46,9 +50,21 @@ export function DashboardScreen() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const setGlobalMascotState = useMascotStore((s) => s.setState);
+  const {
+    isRecording,
+    isTranscribing,
+    durationSec,
+    voiceError,
+    clearVoiceError,
+    startRecording,
+    cancelRecording,
+    stopAndTranscribe,
+  } = useVoiceRecorder();
 
   const mascotState: MascotState = useMemo(() => {
-    if (error) return "error";
+    if (error || voiceError) return "error";
+    if (isRecording) return "listening";
+    if (isTranscribing) return "thinking";
     if (!isStreaming) return "idle";
 
     const latestAssistant = [...messages].reverse().find((m) => m.role === "assistant");
@@ -59,7 +75,7 @@ export function DashboardScreen() {
       return "speaking";
     }
     return "thinking";
-  }, [error, isStreaming, messages]);
+  }, [error, isRecording, isStreaming, isTranscribing, messages, voiceError]);
 
   useEffect(() => {
     setGlobalMascotState(mascotState);
@@ -82,24 +98,46 @@ export function DashboardScreen() {
     resetChat();
     setDraftInput("");
     setStatusNotice(null);
+    clearVoiceError();
+  };
+
+  const handleStartVoice = async () => {
+    setStatusNotice(null);
+    clearVoiceError();
+    await startRecording();
+  };
+
+  const handleConfirmVoice = async () => {
+    const transcribed = await stopAndTranscribe();
+    if (!transcribed) return;
+
+    setDraftInput((prev) => {
+      const current = (prev ?? input).trim();
+      return current ? `${current} ${transcribed}` : transcribed;
+    });
+  };
+
+  const handleClose = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace("/dashboard");
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top", "bottom"]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1 pb-[76px]"
+        className="flex-1"
       >
         <DashboardHeader
-          userName={user?.name}
-          mascotState={mascotState}
-          showMiniMascot={messages.length > 0}
-          onMenuPress={() => {
+          onClosePress={handleClose}
+          onHistoryPress={() => {
             void refreshConversations();
             setHistoryOpen(true);
           }}
           onNewChatPress={handleNewChat}
-          onProfilePress={() => router.push("/profile")}
         />
 
         {statusNotice ? (
@@ -108,9 +146,9 @@ export function DashboardScreen() {
           </Text>
         ) : null}
 
-        {error ? (
+        {error || voiceError ? (
           <Text className="font-sans px-5 pb-1 text-center text-[12px] text-[#DC2626]">
-            {error}
+            {voiceError ?? error}
           </Text>
         ) : null}
 
@@ -119,13 +157,13 @@ export function DashboardScreen() {
             <Spinner size="lg" color="#0047FF" />
           </View>
         ) : messages.length === 0 ? (
-          <View className="flex-1 items-center justify-center gap-6 px-4 pb-8">
+          <View className="flex-1 items-center justify-center gap-5 px-4 pb-6">
             <NemoOrb state={mascotState} />
 
-            <Text className="font-sans text-center text-[28px] font-bold leading-[34px] tracking-tight text-[#111827]">
+            <Text className="font-sans text-center text-[26px] font-bold leading-[32px] tracking-tight text-[#111827]">
               {firstName
-                ? `How can I assist\nyou today, ${firstName}!`
-                : "How can I assist\nyou today!"}
+                ? `How can I assist\nyou today, ${firstName}?`
+                : "How can I assist\nyou today?"}
             </Text>
 
             <PromptChips onSelect={(prompt) => handleSend(prompt)} />
@@ -145,23 +183,44 @@ export function DashboardScreen() {
               const displayText =
                 msg.text || (isStreaming && !isUser && !isRunningTools ? "Thinking..." : "");
 
+              if (isUser) {
+                return (
+                  <View
+                    key={msg.id}
+                    className="max-w-[85%] self-end rounded-3xl bg-[#111827] px-4 py-3"
+                  >
+                    {displayText ? (
+                      <Text className="font-sans text-[14px] leading-5 text-white">
+                        {displayText}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              }
+
               return (
-                <View
-                  key={msg.id}
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 ${
-                    isUser ? "self-end bg-[#0047FF]" : "self-start bg-[#F3F4F6]"
-                  }`}
-                >
-                  {!isUser && hasTools && msg.toolSteps ? (
-                    <ToolExecutionCard steps={msg.toolSteps} />
+                <View key={msg.id} className="max-w-[85%] self-start gap-2">
+                  {hasTools && msg.toolSteps ? (
+                    <ToolExecutionCard steps={msg.toolSteps} section="tools" />
                   ) : null}
 
                   {displayText ? (
-                    <Text
-                      className={`font-sans text-[14px] leading-5 ${isUser ? "text-white" : "text-[#111827]"}`}
-                    >
-                      {displayText}
-                    </Text>
+                    <View className="rounded-3xl bg-[#F5F5F7] px-4 py-3">
+                      <MarkdownText text={displayText} />
+                    </View>
+                  ) : null}
+
+                  {hasTools && msg.toolSteps ? (
+                    <ToolExecutionCard
+                      steps={msg.toolSteps}
+                      section="interactive"
+                      onConfirmAction={(toolCallId, approved) =>
+                        void respondToConfirmation(msg.id, toolCallId, approved)
+                      }
+                      onSelectOptions={(toolCallId, selectedLabels) =>
+                        void respondToSelection(msg.id, toolCallId, selectedLabels)
+                      }
+                    />
                   ) : null}
                 </View>
               );
@@ -175,13 +234,18 @@ export function DashboardScreen() {
           onSend={() => handleSend()}
           onStop={stopStreaming}
           isStreaming={isStreaming}
+          isRecording={isRecording}
+          isTranscribing={isTranscribing}
+          recordingSeconds={durationSec}
           onAttachPress={() =>
             setStatusNotice("Bank statement & receipt upload will connect here.")
           }
-          onMicPress={() => setStatusNotice("Voice mode will connect here.")}
+          onMicPress={() => void handleStartVoice()}
+          onCancelRecording={() => void cancelRecording()}
+          onConfirmRecording={() => void handleConfirmVoice()}
         />
 
-        <HistoryDrawer
+        <HistorySheet
           visible={historyOpen}
           isAuthenticated={Boolean(user)}
           isLoading={isLoadingHistory}

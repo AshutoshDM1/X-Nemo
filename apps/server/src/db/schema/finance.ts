@@ -141,3 +141,32 @@ export const userPreferences = pgTable("user_preferences", {
 
 export type UserPreference = typeof userPreferences.$inferSelect;
 export type NewUserPreference = typeof userPreferences.$inferInsert;
+
+export type NotificationType =
+  | "budget_alert"
+  | "cashflow_warning"
+  | "large_expense"
+  | "goal_milestone"
+  | "statement_imported"
+  | "system";
+
+export type NotificationTone = "warning" | "positive" | "info";
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  type: text("type").$type<NotificationType>().notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  tone: text("tone").$type<NotificationTone>().notNull().default("info"),
+  route: text("route"),
+  dedupeKey: text("dedupe_key"),
+  isRead: boolean("is_read").notNull().default(false),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type Notification = typeof notifications.$inferSelect;
+export type NewNotification = typeof notifications.$inferInsert;

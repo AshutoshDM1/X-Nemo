@@ -13,6 +13,8 @@ allowBuilds:
   '@tailwindcss/oxide': true
   '@prisma/client': true
   prisma: true
+  onnxruntime-node: false
+  protobufjs: false
 
 # Legacy allowlist for pnpm v10 and below
 minimumReleaseAgeExclude:

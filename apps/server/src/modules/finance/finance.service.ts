@@ -14,6 +14,10 @@ import {
   transactions,
 } from "../../db/index.js";
 import { AppError } from "../../middleware/error-handler.js";
+import {
+  notifyBudgetAndCashflowEvents,
+  notifyGoalMilestone,
+} from "../notifications/notifications.service.js";
 import type {
   CompleteOnboardingInput,
   ContributeGoalInput,
@@ -454,6 +458,7 @@ export async function createTransaction(userId: string, input: CreateTransaction
     .returning();
 
   let budgetAlert: { category: string; percent: number; isOverBudget: boolean } | null = null;
+  let generatedNotifications: Awaited<ReturnType<typeof notifyBudgetAndCashflowEvents>> = [];
   if (input.type === "expense") {
     const summary = await getFinanceSummary(userId);
     const matching = summary.budgetStatus.find(
@@ -466,9 +471,16 @@ export async function createTransaction(userId: string, input: CreateTransaction
         isOverBudget: matching.isOverBudget,
       };
     }
+    generatedNotifications = await notifyBudgetAndCashflowEvents(userId, {
+      currency: summary.currency,
+      totalMonthlyIncome: summary.totalMonthlyIncome,
+      availableBalance: summary.availableBalance,
+      budgetStatus: summary.budgetStatus,
+      transaction: created,
+    });
   }
 
-  return { transaction: created, budgetAlert };
+  return { transaction: created, budgetAlert, generatedNotifications };
 }
 
 export async function updateTransaction(userId: string, id: string, input: UpdateTransactionInput) {
@@ -492,6 +504,18 @@ export async function updateTransaction(userId: string, id: string, input: Updat
   if (!updated) {
     throw new AppError(404, "NOT_FOUND", "Transaction not found");
   }
+
+  if (updated.type === "expense") {
+    const summary = await getFinanceSummary(userId);
+    await notifyBudgetAndCashflowEvents(userId, {
+      currency: summary.currency,
+      totalMonthlyIncome: summary.totalMonthlyIncome,
+      availableBalance: summary.availableBalance,
+      budgetStatus: summary.budgetStatus,
+      transaction: updated,
+    });
+  }
+
   return updated;
 }
 
@@ -607,6 +631,8 @@ export async function updateGoal(userId: string, id: string, input: UpdateGoalIn
   if (!updated) {
     throw new AppError(404, "NOT_FOUND", "Savings goal not found");
   }
+
+  await notifyGoalMilestone(userId, updated);
   return updated;
 }
 
@@ -629,6 +655,7 @@ export async function contributeToGoal(userId: string, id: string, input: Contri
     .where(eq(savingsGoals.id, id))
     .returning();
 
+  await notifyGoalMilestone(userId, updated);
   return updated;
 }
 

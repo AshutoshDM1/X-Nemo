@@ -1,8 +1,19 @@
 import { useRouter } from "expo-router";
+import { Button } from "heroui-native";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { ArrowLeft } from "reicon-react-native";
 import { AuthButton, AuthField, AuthShell } from "../components";
 import { useAuth } from "../context/auth-context";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type SignUpFieldErrors = {
+  name?: string;
+  email?: string;
+  password?: string;
+  confirmPassword?: string;
+};
 
 export function SignUpScreen() {
   const router = useRouter();
@@ -11,6 +22,7 @@ export function SignUpScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<SignUpFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -22,26 +34,48 @@ export function SignUpScreen() {
     router.replace("/welcome");
   };
 
-  const handleSignUp = async () => {
+  const validateFields = (): boolean => {
+    const nextErrors: SignUpFieldErrors = {};
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
-    if (!trimmedName || !trimmedEmail || !password || !confirmPassword) {
-      setError("Please fill in all fields.");
-      return;
+
+    if (!trimmedName) {
+      nextErrors.name = "Full name is required.";
+    } else if (trimmedName.length < 2) {
+      nextErrors.name = "Name must be at least 2 characters.";
     }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
+
+    if (!trimmedEmail) {
+      nextErrors.email = "Email is required.";
+    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
+      nextErrors.email = "Enter a valid email address.";
     }
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+
+    if (!password) {
+      nextErrors.password = "Password is required.";
+    } else if (password.length < 8) {
+      nextErrors.password = "Password must be at least 8 characters.";
+    }
+
+    if (!confirmPassword) {
+      nextErrors.confirmPassword = "Please confirm your password.";
+    } else if (password !== confirmPassword) {
+      nextErrors.confirmPassword = "Passwords do not match.";
+    }
+
+    setFieldErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const handleSignUp = async () => {
+    if (!validateFields()) {
       return;
     }
 
     setError(null);
     setIsSubmitting(true);
     try {
-      await signUpWithEmail({ name: trimmedName, email: trimmedEmail, password });
+      await signUpWithEmail({ name: name.trim(), email: email.trim(), password });
       router.replace("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to create account. Please try again.");
@@ -52,24 +86,40 @@ export function SignUpScreen() {
 
   return (
     <AuthShell>
-      <View className="flex-1 justify-between pt-4">
-        <View className="gap-6">
-          <View className="items-center gap-2 px-2">
-            <Text className="font-sans text-center text-[24px] font-bold tracking-tight text-[#111827]">
-              Create Your Account
-            </Text>
-            <Text className="font-sans text-center text-[14px] leading-5 text-[#6B7280]">
-              Create your personal account now to access all the benefits Nemo has to offer.
+      <View className="flex-1 justify-between">
+        <View className="gap-5">
+          {/* Top Bar */}
+          <View className="flex-row items-center gap-3">
+            <Button
+              isIconOnly
+              variant="secondary"
+              size="sm"
+              onPress={handleBack}
+              isDisabled={isSubmitting}
+              accessibilityLabel="Back"
+              className="h-10 w-10 rounded-full bg-[#F3F4F6]"
+            >
+              <ArrowLeft size={18} color="#111827" />
+            </Button>
+
+            <Text className="font-sans text-[22px] font-bold tracking-tight text-[#111827]">
+              Create Account
             </Text>
           </View>
 
-          <View className="gap-4">
+          <Text className="font-sans text-[14px] leading-5 text-[#6B7280]">
+            Create your personal account to get started with Nemo.
+          </Text>
+
+          <View className="gap-4 rounded-3xl bg-[#F5F5F7] p-5">
             <AuthField
               label="Full Name"
               placeholder="Enter your name"
               value={name}
+              error={fieldErrors.name}
               onChangeText={(value) => {
                 setName(value);
+                setFieldErrors((prev) => ({ ...prev, name: undefined }));
                 setError(null);
               }}
               autoCapitalize="words"
@@ -81,8 +131,10 @@ export function SignUpScreen() {
               label="Email"
               placeholder="Enter your email"
               value={email}
+              error={fieldErrors.email}
               onChangeText={(value) => {
                 setEmail(value);
+                setFieldErrors((prev) => ({ ...prev, email: undefined }));
                 setError(null);
               }}
               keyboardType="email-address"
@@ -95,8 +147,10 @@ export function SignUpScreen() {
               label="Password"
               placeholder="Create password"
               value={password}
+              error={fieldErrors.password}
               onChangeText={(value) => {
                 setPassword(value);
+                setFieldErrors((prev) => ({ ...prev, password: undefined }));
                 setError(null);
               }}
               isPassword
@@ -109,8 +163,10 @@ export function SignUpScreen() {
               label="Confirm Password"
               placeholder="Confirm password"
               value={confirmPassword}
+              error={fieldErrors.confirmPassword}
               onChangeText={(value) => {
                 setConfirmPassword(value);
+                setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
                 setError(null);
               }}
               isPassword
@@ -121,21 +177,35 @@ export function SignUpScreen() {
           </View>
 
           {error ? (
-            <Text className="font-sans text-center text-[13px] text-[#DC2626]">{error}</Text>
+            <View className="rounded-2xl bg-[#FEE2E2] px-4 py-3">
+              <Text className="font-sans text-center text-[13px] font-medium text-[#DC2626]">
+                {error}
+              </Text>
+            </View>
           ) : null}
         </View>
 
-        <View className="items-center gap-4 pt-6">
+        <View className="items-center gap-3 pt-6">
           <AuthButton
-            label={isSubmitting ? "Creating Account..." : "Next"}
+            label={isSubmitting ? "Creating Account..." : "Create Account"}
             variant="primary"
             disabled={isSubmitting}
             onPress={() => void handleSignUp()}
           />
 
-          <Pressable onPress={handleBack} hitSlop={10} disabled={isSubmitting}>
-            <Text className="font-sans text-[14px] font-semibold text-[#0047FF]">Back</Text>
-          </Pressable>
+          <View className="flex-row items-center justify-center gap-1 pt-1">
+            <Text className="font-sans text-[13px] text-[#6B7280]">Already have an account?</Text>
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={() => router.replace("/login")}
+              className="h-8 px-2"
+            >
+              <Button.Label className="font-sans text-[13px] font-semibold text-[#0047FF]">
+                Log in
+              </Button.Label>
+            </Button>
+          </View>
         </View>
       </View>
     </AuthShell>

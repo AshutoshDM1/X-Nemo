@@ -5,7 +5,7 @@
 > **Objective**
 > 
 > 
-> Build a beautiful, intelligent and easy-to-use mobile application prototype that helps people understand their money, manage their monthly finances and make better everyday financial decisions with the help of an AI companion.
+> Build a beautiful, intelligent and easy-to-use mobile application prototype that helps people understand their money, manage their monthly finances and ![alt text](image.png).
 > 
 
 ---

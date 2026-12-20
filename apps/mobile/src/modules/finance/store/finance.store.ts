@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { triggerSpendingAlertNotification } from "@/lib/notifications";
+import { useNotificationsStore } from "@/modules/notifications";
 import {
   contributeGoal,
   createGoal,
@@ -178,8 +179,10 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   addTransaction: async (payload) => {
     set({ isMutating: true, error: null });
     try {
-      const { budgetAlert } = await createTransaction(payload);
-      if (budgetAlert) {
+      const { budgetAlert, generatedNotifications } = await createTransaction(payload);
+      if (generatedNotifications && generatedNotifications.length > 0) {
+        useNotificationsStore.getState().enqueuePopups(generatedNotifications);
+      } else if (budgetAlert) {
         void triggerSpendingAlertNotification(budgetAlert);
       }
       await get().refreshAll();
@@ -193,6 +196,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     try {
       await updateTransaction(id, payload);
       await get().refreshAll();
+      void useNotificationsStore.getState().refreshNotifications({ popupNew: true });
     } finally {
       set({ isMutating: false });
     }
@@ -243,6 +247,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     try {
       await contributeGoal(id, amount);
       await get().refreshSummary();
+      void useNotificationsStore.getState().refreshNotifications({ popupNew: true });
     } finally {
       set({ isMutating: false });
     }

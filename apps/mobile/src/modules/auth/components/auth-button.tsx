@@ -23,16 +23,19 @@ export function AuthButton({
     <Button
       onPress={onPress}
       isDisabled={disabled}
-      variant={isPrimary ? "primary" : "outline"}
+      variant={isPrimary ? "primary" : "secondary"}
       size="lg"
       accessibilityLabel={label}
       className={`h-[52px] w-full rounded-full ${
-        isPrimary ? "bg-[#0047FF]" : "border-[#E5E7EB] bg-white"
+        isPrimary ? "bg-[#111827]" : "border border-[#E5E7EB] bg-white"
       }`}
     >
       {icon ? <View>{icon}</View> : null}
       <Button.Label
-        className={`text-[15px] font-semibold ${isPrimary ? "text-white" : "text-[#111827]"}`}
+        numberOfLines={1}
+        className={`font-sans text-[15px] font-semibold ${
+          isPrimary ? "text-white" : "text-[#111827]"
+        }`}
       >
         {label}
       </Button.Label>

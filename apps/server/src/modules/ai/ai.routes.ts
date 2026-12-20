@@ -1,10 +1,25 @@
 import { Router } from "express";
+import multer from "multer";
+import { requireAuth } from "../../middleware/require-auth.js";
 import { validateBody } from "../../middleware/validate.js";
-import { generateTextHandler, getAiHealth, streamChatHandler } from "./ai.controller.js";
+import {
+  generateTextHandler,
+  getAiHealth,
+  streamChatHandler,
+  transcribeAudioHandler,
+} from "./ai.controller.js";
 import { aiTextRequestSchema } from "./ai.schema.js";
+
+const audioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 15 * 1024 * 1024, // 15 MB
+  },
+});
 
 export const aiRouter = Router();
 
 aiRouter.get("/health", getAiHealth);
-aiRouter.post("/generate", validateBody(aiTextRequestSchema), generateTextHandler);
-aiRouter.post("/chat", validateBody(aiTextRequestSchema), streamChatHandler);
+aiRouter.post("/generate", requireAuth, validateBody(aiTextRequestSchema), generateTextHandler);
+aiRouter.post("/chat", requireAuth, validateBody(aiTextRequestSchema), streamChatHandler);
+aiRouter.post("/transcribe", requireAuth, audioUpload.single("file"), transcribeAudioHandler);

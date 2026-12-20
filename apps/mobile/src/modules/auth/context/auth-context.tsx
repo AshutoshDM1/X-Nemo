@@ -11,7 +11,7 @@ type AuthContextValue = {
   isLoading: boolean;
   signInWithEmail: (input: { email: string; password: string }) => Promise<void>;
   signUpWithEmail: (input: { name: string; email: string; password: string }) => Promise<void>;
-  signInWithSocial: (provider: "google" | "apple", callbackURL: string) => Promise<void>;
+  signInWithSocial: (provider: "google" | "github", callbackURL: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshSession: () => Promise<void>;
 };
@@ -55,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signInWithSocial = useCallback(
-    async (provider: "google" | "apple", callbackURL: string) => {
+    async (provider: "google" | "github", callbackURL: string) => {
       const { error } = await authClient.signIn.social({
         provider,
         callbackURL,

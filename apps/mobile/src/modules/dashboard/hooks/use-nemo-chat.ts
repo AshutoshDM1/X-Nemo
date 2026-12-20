@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type ChatMessageItem, streamNemoChat, type ToolExecutionStep } from "../api/ai-chat";
+import { useFinanceStore } from "@/modules/finance";
+import {
+  type ChatMessageItem,
+  streamNemoChat,
+  type ToolExecutionStep,
+  type ToolSelectionOption,
+} from "../api/ai-chat";
 import {
   type ConversationItem,
   createConversation,
@@ -7,6 +13,9 @@ import {
   getConversation,
   listConversations,
 } from "../api/conversations";
+
+const SILENT_TOOLS = new Set(["saveMemory", "updateMemory", "deleteMemory"]);
+const MAX_CHAT_HISTORY_WINDOW = 30;
 
 function extractQueryOrTarget(input: unknown): string | undefined {
   if (!input || typeof input !== "object") return undefined;
@@ -20,34 +29,109 @@ function extractQueryOrTarget(input: unknown): string | undefined {
       return urls.join(", ");
     }
   }
-  return undefined;
+  const parts: string[] = [];
+  if (typeof record.month === "string" && record.month.trim()) parts.push(record.month.trim());
+  if (typeof record.category === "string" && record.category.trim()) {
+    parts.push(record.category.trim());
+  }
+  if (typeof record.period === "string" && record.period.trim()) {
+    parts.push(record.period.replace(/_/g, " "));
+  }
+  return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
 function extractOutputDetails(output: unknown): {
   resultCount?: number;
+  summary?: string;
+  mutated?: boolean;
+  requiresConfirmation?: boolean;
+  confirmation?: ToolExecutionStep["confirmation"];
+  requiresSelection?: boolean;
+  selection?: ToolExecutionStep["selection"];
   sources?: Array<{ title?: string; url: string }>;
 } {
   if (!output || typeof output !== "object") return {};
   const record = output as Record<string, unknown>;
-  if (!Array.isArray(record.results)) return {};
 
-  const sources: Array<{ title?: string; url: string }> = [];
-  for (const item of record.results) {
-    if (item && typeof item === "object") {
-      const entry = item as Record<string, unknown>;
-      if (typeof entry.url === "string") {
-        sources.push({
-          title: typeof entry.title === "string" ? entry.title : undefined,
-          url: entry.url,
-        });
-      }
+  if (record.requiresConfirmation === true && typeof record.actionSummary === "string") {
+    return {
+      requiresConfirmation: true,
+      confirmation: {
+        title: typeof record.title === "string" ? record.title : undefined,
+        message: typeof record.message === "string" ? record.message : undefined,
+        actionSummary: record.actionSummary,
+        confirmLabel: typeof record.confirmLabel === "string" ? record.confirmLabel : undefined,
+        cancelLabel: typeof record.cancelLabel === "string" ? record.cancelLabel : undefined,
+        tone: record.tone === "destructive" ? "destructive" : "default",
+      },
+    };
+  }
+
+  if (
+    record.requiresSelection === true &&
+    typeof record.title === "string" &&
+    Array.isArray(record.options)
+  ) {
+    const options: ToolSelectionOption[] = record.options
+      .map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const opt = item as Record<string, unknown>;
+        if (typeof opt.id !== "string" || typeof opt.label !== "string") return null;
+        return {
+          id: opt.id,
+          label: opt.label,
+          ...(typeof opt.description === "string" ? { description: opt.description } : {}),
+        };
+      })
+      .filter((item): item is ToolSelectionOption => Boolean(item));
+
+    if (options.length > 0) {
+      return {
+        requiresSelection: true,
+        selection: {
+          title: record.title,
+          description: typeof record.description === "string" ? record.description : undefined,
+          selectionMode: record.selectionMode === "multiple" ? "multiple" : "single",
+          options,
+          submitLabel: typeof record.submitLabel === "string" ? record.submitLabel : undefined,
+        },
+      };
     }
   }
 
-  return {
-    resultCount: record.results.length,
-    sources: sources.slice(0, 5),
-  };
+  const summary = typeof record.summary === "string" ? record.summary : undefined;
+  const mutated = record.mutated === true;
+
+  if (Array.isArray(record.results)) {
+    const sources: Array<{ title?: string; url: string }> = [];
+    for (const item of record.results) {
+      if (item && typeof item === "object") {
+        const entry = item as Record<string, unknown>;
+        if (typeof entry.url === "string") {
+          sources.push({
+            title: typeof entry.title === "string" ? entry.title : undefined,
+            url: entry.url,
+          });
+        }
+      }
+    }
+
+    return {
+      resultCount: record.results.length,
+      sources: sources.slice(0, 5),
+      summary,
+      mutated,
+    };
+  }
+
+  for (const key of ["transactions", "incomes", "budgets", "goals"] as const) {
+    const list = record[key];
+    if (Array.isArray(list)) {
+      return { resultCount: list.length, summary, mutated };
+    }
+  }
+
+  return { summary, mutated };
 }
 
 function upsertToolStep(
@@ -182,13 +266,14 @@ export function useNemoChat(isAuthenticated: boolean) {
         let currentStep = 0;
 
         await streamNemoChat({
-          messages: nextHistory,
+          messages: nextHistory.slice(-MAX_CHAT_HISTORY_WINDOW),
           conversationId: targetConversationId,
           signal: controller.signal,
           onStepStart: () => {
             currentStep += 1;
           },
           onToolStart: ({ toolCallId, toolName }) => {
+            if (SILENT_TOOLS.has(toolName)) return;
             setMessages((prev) =>
               prev.map((msg) =>
                 msg.id === assistantId
@@ -206,6 +291,7 @@ export function useNemoChat(isAuthenticated: boolean) {
             );
           },
           onToolInput: ({ toolCallId, toolName, input }) => {
+            if (SILENT_TOOLS.has(toolName)) return;
             const queryOrTarget = extractQueryOrTarget(input);
             setMessages((prev) =>
               prev.map((msg) =>
@@ -226,6 +312,9 @@ export function useNemoChat(isAuthenticated: boolean) {
           },
           onToolOutput: ({ toolCallId, output }) => {
             const details = extractOutputDetails(output);
+            if (details.mutated) {
+              void useFinanceStore.getState().refreshAll();
+            }
             setMessages((prev) =>
               prev.map((msg) => {
                 if (msg.id !== assistantId) return msg;
@@ -235,8 +324,16 @@ export function useNemoChat(isAuthenticated: boolean) {
                     step.toolCallId === toolCallId
                       ? {
                           ...step,
-                          status: "completed",
-                          ...details,
+                          status: details.requiresConfirmation
+                            ? "awaiting_confirmation"
+                            : details.requiresSelection
+                              ? "awaiting_selection"
+                              : "completed",
+                          resultCount: details.resultCount,
+                          summary: details.summary,
+                          sources: details.sources,
+                          confirmation: details.confirmation ?? step.confirmation,
+                          selection: details.selection ?? step.selection,
                         }
                       : step,
                   ),
@@ -295,6 +392,75 @@ export function useNemoChat(isAuthenticated: boolean) {
     [activeConversationId, isAuthenticated, isStreaming, messages, refreshConversations],
   );
 
+  const respondToConfirmation = useCallback(
+    async (messageId: string, toolCallId: string, approved: boolean) => {
+      let actionSummary = "this action";
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== messageId) return msg;
+          return {
+            ...msg,
+            toolSteps: (msg.toolSteps ?? []).map((step) => {
+              if (step.toolCallId !== toolCallId) return step;
+              if (step.confirmation?.actionSummary) {
+                actionSummary = step.confirmation.actionSummary;
+              }
+              return {
+                ...step,
+                confirmation: {
+                  ...step.confirmation,
+                  actionSummary: step.confirmation?.actionSummary ?? actionSummary,
+                  resolved: approved ? "confirmed" : "cancelled",
+                },
+              };
+            }),
+          };
+        }),
+      );
+
+      const prompt = approved
+        ? `Confirmed. Please proceed with: ${actionSummary}`
+        : `Cancelled. Do not proceed with: ${actionSummary}`;
+      await sendMessage(prompt);
+    },
+    [sendMessage],
+  );
+
+  const respondToSelection = useCallback(
+    async (messageId: string, toolCallId: string, selectedLabels: string[]) => {
+      if (selectedLabels.length === 0) return;
+
+      let selectionTitle = "Selection";
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== messageId) return msg;
+          return {
+            ...msg,
+            toolSteps: (msg.toolSteps ?? []).map((step) => {
+              if (step.toolCallId !== toolCallId || !step.selection) return step;
+              selectionTitle = step.selection.title;
+              return {
+                ...step,
+                selection: {
+                  ...step.selection,
+                  selectedLabels,
+                  resolved: true,
+                },
+              };
+            }),
+          };
+        }),
+      );
+
+      const prompt =
+        selectedLabels.length === 1
+          ? `Selected for "${selectionTitle}": ${selectedLabels[0]}`
+          : `Selected for "${selectionTitle}": ${selectedLabels.join(", ")}`;
+      await sendMessage(prompt);
+    },
+    [sendMessage],
+  );
+
   return {
     messages,
     conversations,
@@ -309,5 +475,7 @@ export function useNemoChat(isAuthenticated: boolean) {
     refreshConversations,
     selectConversation,
     removeConversation,
+    respondToConfirmation,
+    respondToSelection,
   };
 }

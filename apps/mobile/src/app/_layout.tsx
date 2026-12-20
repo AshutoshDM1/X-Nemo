@@ -20,6 +20,7 @@ import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider, useAuth } from "@/modules/auth";
+import { NotificationPopup, useNotificationsStore } from "@/modules/notifications";
 import { useOnboardingStore } from "@/modules/onboarding";
 
 SplashScreen.preventAutoHideAsync();
@@ -58,11 +59,13 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
   useEffect(() => {
     if (!user) {
       reset();
+      useNotificationsStore.getState().reset();
       return;
     }
     if (!hasLoaded && !isProfileLoading) {
       void loadProfile();
     }
+    void useNotificationsStore.getState().refreshNotifications();
   }, [hasLoaded, isProfileLoading, loadProfile, reset, user]);
 
   useEffect(() => {
@@ -70,20 +73,28 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
       return;
     }
 
-    if (user) {
-      if (!hasLoaded) {
+    if (!user) {
+      if (!isAuthRoute) {
+        router.replace("/");
         return;
       }
+      SplashScreen.hideAsync().catch(() => {});
+      return;
+    }
 
-      if (profile && !profile.onboardingCompleted) {
-        if (!isOnboardingRoute) {
-          router.replace("/onboarding" as Href);
-          return;
-        }
-      } else if (isAuthRoute) {
-        router.replace("/dashboard");
+    if (!hasLoaded) {
+      return;
+    }
+
+    const isOnboardingCompleted = profile?.onboardingCompleted === true;
+    if (!isOnboardingCompleted) {
+      if (!isOnboardingRoute) {
+        router.replace("/onboarding" as Href);
         return;
       }
+    } else if (isAuthRoute) {
+      router.replace("/dashboard");
+      return;
     }
 
     SplashScreen.hideAsync().catch(() => {});
@@ -108,6 +119,7 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
           animation: "fade",
         }}
       />
+      <NotificationPopup />
     </ThemeProvider>
   );
 }

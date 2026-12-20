@@ -1,4 +1,5 @@
 import { apiJson } from "@/lib/api-client";
+import type { AppNotification } from "@/modules/notifications";
 
 export type IncomeRecord = {
   id: string;
@@ -145,14 +146,19 @@ export async function createTransaction(payload: {
   category: string;
   description: string;
   date?: string;
-}): Promise<{ transaction: TransactionRecord; budgetAlert: BudgetAlert | null }> {
-  return apiJson<{ transaction: TransactionRecord; budgetAlert: BudgetAlert | null }>(
-    "/api/v1/finance/transactions",
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
+}): Promise<{
+  transaction: TransactionRecord;
+  budgetAlert: BudgetAlert | null;
+  generatedNotifications?: AppNotification[];
+}> {
+  return apiJson<{
+    transaction: TransactionRecord;
+    budgetAlert: BudgetAlert | null;
+    generatedNotifications?: AppNotification[];
+  }>("/api/v1/finance/transactions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function updateTransaction(

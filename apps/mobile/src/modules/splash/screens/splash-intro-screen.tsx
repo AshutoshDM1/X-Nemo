@@ -65,7 +65,7 @@ export function SplashIntroScreen() {
           size="lg"
           onPress={() => router.push("/welcome")}
           accessibilityLabel="Get Started"
-          className="h-[52px] w-full rounded-full bg-[#0047FF]"
+          className="h-[52px] w-full rounded-full bg-[#111827]"
         >
           <Button.Label className="text-[15px] font-semibold text-white">Get Started</Button.Label>
         </Button>

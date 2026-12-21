@@ -22,9 +22,21 @@ function hashString(value: string): number {
   return hash;
 }
 
+export function getCurrencySymbol(currency?: string | null): string {
+  switch (currency) {
+    case "INR":
+      return "₹";
+    case "EUR":
+      return "€";
+    case "GBP":
+      return "£";
+    default:
+      return "$";
+  }
+}
+
 export function formatMoney(amount: number, currency = "USD"): string {
-  const symbol =
-    currency === "INR" ? "₹" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : "$";
+  const symbol = getCurrencySymbol(currency);
   return `${symbol}${Math.abs(amount).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

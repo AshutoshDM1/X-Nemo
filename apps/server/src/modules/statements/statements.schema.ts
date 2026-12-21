@@ -21,8 +21,23 @@ export const extractedTransactionSchema = z.object({
   category: z.enum(STATEMENT_CATEGORIES),
 });
 
+export const suggestedIncomeSourceSchema = z.object({
+  source: z.string().min(1).max(100).describe("Employer or company name for recurring payroll"),
+  amount: z.number().positive().describe("Credited amount"),
+  reason: z
+    .string()
+    .max(120)
+    .describe("Brief reason why this looks like a recurring salary/payroll"),
+});
+
 export const statementExtractionSchema = z.object({
   transactions: z.array(extractedTransactionSchema),
+  suggestedIncomeSources: z
+    .array(suggestedIncomeSourceSchema)
+    .max(5)
+    .describe(
+      "ONLY clear company/employer salary or payroll credits. NEVER include P2P, UPI transfers, or refunds. Return [] if none.",
+    ),
   summary: z.object({
     totalIncome: z.number().min(0),
     totalExpenses: z.number().min(0),
@@ -47,6 +62,16 @@ export const confirmStatementSchema = z.object({
     .min(1, "At least one transaction is required to import")
     .max(500),
   replaceOnboardingEstimates: z.boolean().optional().default(false),
+  confirmedIncomeSources: z
+    .array(
+      z.object({
+        source: z.string().trim().min(1).max(100),
+        amount: z.number().positive(),
+      }),
+    )
+    .max(5)
+    .optional()
+    .default([]),
 });
 
 export type StatementExtractionResult = z.infer<typeof statementExtractionSchema>;

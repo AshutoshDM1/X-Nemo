@@ -31,10 +31,17 @@ export type StatementSummary = {
   note: string;
 };
 
+export type SuggestedIncomeSource = {
+  source: string;
+  amount: number;
+  reason: string;
+};
+
 export type ParsedStatementResponse = {
   fileName: string;
   pageCount: number;
   transactions: ExtractedTransaction[];
+  suggestedIncomeSources?: SuggestedIncomeSource[];
   summary: StatementSummary;
 };
 
@@ -134,6 +141,7 @@ export async function uploadAndParseStatement(
 export async function confirmStatementImport(payload: {
   transactions: ExtractedTransaction[];
   replaceOnboardingEstimates: boolean;
+  confirmedIncomeSources?: { source: string; amount: number }[];
 }): Promise<{ importedCount: number }> {
   return apiJson<{ importedCount: number }>("/api/v1/statements/confirm", {
     method: "POST",

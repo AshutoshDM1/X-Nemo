@@ -3,9 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Circle, Path } from "react-native-svg";
 import { Check, FileText, Logout, Mic, MicOff, Pen } from "reicon-react-native";
 import { Mascot, type MascotState } from "@/components/mascot";
+import { getCurrencySymbol } from "@/modules/transactions/utils/formatters";
 import { extractOnboardingFromVoice, type OnboardingPayload } from "../api/finance.api";
 import { useHandsFreeVoice } from "../hooks/use-hands-free-voice";
 
@@ -81,6 +82,9 @@ export function VoiceOnboardingView({
   const [lastTranscript, setLastTranscript] = useState<string | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const [isReadyToFinish, setIsReadyToFinish] = useState(false);
+  const [currencyExplicitlyCaptured, setCurrencyExplicitlyCaptured] = useState(
+    () => isEditMode && Boolean(currentPayload.currency),
+  );
   const [savingsExplicitlyCaptured, setSavingsExplicitlyCaptured] = useState(false);
   const [replyPulse, setReplyPulse] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -90,7 +94,16 @@ export function VoiceOnboardingView({
       setLastTranscript(transcript);
       setIsExtracting(true);
       try {
-        const result = await extractOnboardingFromVoice(transcript, currentPayload);
+        const payloadForAi: OnboardingPayload = currencyExplicitlyCaptured
+          ? currentPayload
+          : (({ currency: _ignored, ...rest }) => rest)(currentPayload);
+        const result = await extractOnboardingFromVoice(transcript, payloadForAi);
+        if (
+          typeof result.extractedFields.currency === "string" &&
+          result.extractedFields.currency
+        ) {
+          setCurrencyExplicitlyCaptured(true);
+        }
         if (typeof result.extractedFields.currentSavings === "number") {
           setSavingsExplicitlyCaptured(true);
         }
@@ -107,7 +120,7 @@ export function VoiceOnboardingView({
         setIsExtracting(false);
       }
     },
-    [currentPayload, onApplyExtracted],
+    [currencyExplicitlyCaptured, currentPayload, onApplyExtracted],
   );
 
   const {
@@ -144,7 +157,8 @@ export function VoiceOnboardingView({
   }, [isExtracting, isPaused, status]);
 
   const checklistItems = useMemo(() => {
-    const currency = currentPayload.currency || "USD";
+    const currency = currencyExplicitlyCaptured ? currentPayload.currency || "USD" : null;
+    const currencySymbol = currency ? getCurrencySymbol(currency) : "";
     const expenses = currentPayload.monthlyExpenses ?? {};
     const expenseEntries = Object.entries(expenses).filter(
       ([, amount]) => typeof amount === "number" && amount > 0,
@@ -173,11 +187,17 @@ export function VoiceOnboardingView({
         captured: Boolean(currentPayload.occupation),
       },
       {
+        key: "currency",
+        label: "Currency",
+        value: currency ? `${currency} (${currencySymbol})` : null,
+        captured: Boolean(currency),
+      },
+      {
         key: "monthlyIncome",
         label: "Monthly Income",
         value:
           currentPayload.monthlyIncome && currentPayload.monthlyIncome > 0
-            ? `${currency} ${currentPayload.monthlyIncome.toLocaleString()}`
+            ? `${currencySymbol}${currentPayload.monthlyIncome.toLocaleString()}`
             : null,
         captured: Boolean(currentPayload.monthlyIncome && currentPayload.monthlyIncome > 0),
       },
@@ -203,7 +223,7 @@ export function VoiceOnboardingView({
         value:
           typeof currentPayload.currentSavings === "number" &&
           (currentPayload.currentSavings > 0 || savingsExplicitlyCaptured)
-            ? `${currency} ${currentPayload.currentSavings.toLocaleString()}`
+            ? `${currencySymbol}${currentPayload.currentSavings.toLocaleString()}`
             : null,
         captured:
           typeof currentPayload.currentSavings === "number" &&
@@ -214,7 +234,7 @@ export function VoiceOnboardingView({
         label: "Monthly Expenses",
         value:
           totalExpenses > 0
-            ? `${currency} ${totalExpenses.toLocaleString()}/mo (${expenseEntries.length})`
+            ? `${currencySymbol}${totalExpenses.toLocaleString()}/mo (${expenseEntries.length})`
             : null,
         captured: totalExpenses > 0,
       },
@@ -231,7 +251,7 @@ export function VoiceOnboardingView({
         captured: challenges.length > 0,
       },
     ];
-  }, [currentPayload, savingsExplicitlyCaptured]);
+  }, [currencyExplicitlyCaptured, currentPayload, savingsExplicitlyCaptured]);
 
   const capturedCount = useMemo(
     () => checklistItems.filter((item) => item.captured).length,
@@ -243,6 +263,7 @@ export function VoiceOnboardingView({
       "ageRange",
       "employmentStatus",
       "occupation",
+      "currency",
       "monthlyIncome",
       "primaryIncomeSource",
       "payFrequency",
@@ -266,7 +287,7 @@ export function VoiceOnboardingView({
       pauseMic();
       setIsReadyToFinish(true);
       setNemoReply(
-        "All 10 profile details are captured! Tap Upload PDF below to import your bank statement, or tap Continue to finish.",
+        "All profile details are captured! Tap Upload PDF below to import your bank statement, or tap Continue to finish.",
       );
     }, 0);
     return () => clearTimeout(timer);
@@ -284,19 +305,6 @@ export function VoiceOnboardingView({
         </Text>
 
         <View className="flex-row items-center gap-2">
-          {isEditMode ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onPress={onCloseEdit}
-              className="h-9 rounded-full bg-[#F3F4F6] px-3.5"
-            >
-              <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
-                Close
-              </Button.Label>
-            </Button>
-          ) : null}
-
           <Button
             variant="secondary"
             size="sm"
@@ -321,6 +329,27 @@ export function VoiceOnboardingView({
               <Circle cx={12} cy={19} r={2} fill="#111827" />
             </Svg>
           </Pressable>
+
+          {isEditMode ? (
+            <Button
+              isIconOnly
+              variant="primary"
+              size="sm"
+              onPress={onCloseEdit}
+              accessibilityLabel="Close"
+              className="h-9 w-9 rounded-full bg-[#111827]"
+            >
+              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M18 6L6 18M6 6l12 12"
+                  stroke="#FFFFFF"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </Button>
+          ) : null}
         </View>
       </View>
 

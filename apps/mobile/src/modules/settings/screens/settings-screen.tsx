@@ -13,6 +13,7 @@ import {
   Shield,
   Trash9,
 } from "reicon-react-native";
+import { useMascotStore } from "@/components/mascot";
 import { syncScheduledReminders } from "@/lib/notifications";
 import { useFinanceStore } from "@/modules/finance";
 import { useOnboardingStore } from "@/modules/onboarding";
@@ -37,6 +38,7 @@ export function SettingsScreen() {
   const router = useRouter();
   const { refreshSummary } = useFinanceStore();
   const { loadProfile } = useOnboardingStore();
+  const setThinkingCloudEnabled = useMascotStore((s) => s.setThinkingCloudEnabled);
 
   const [prefs, setPrefs] = useState<UserPreferences | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -52,7 +54,10 @@ export function SettingsScreen() {
       setIsLoading(true);
       void getUserPreferences()
         .then((loaded) => {
-          if (active) setPrefs(loaded);
+          if (active) {
+            setPrefs(loaded);
+            setThinkingCloudEnabled(loaded.aiTipsEnabled);
+          }
         })
         .catch(() => {})
         .finally(() => {
@@ -61,7 +66,7 @@ export function SettingsScreen() {
       return () => {
         active = false;
       };
-    }, []),
+    }, [setThinkingCloudEnabled]),
   );
 
   const handleBack = () => {
@@ -79,14 +84,23 @@ export function SettingsScreen() {
     if (!prefs) return;
     const optimistic = { ...prefs, [key]: value };
     setPrefs(optimistic);
+    if (key === "aiTipsEnabled") {
+      setThinkingCloudEnabled(value);
+    }
     try {
       const updated = await updateUserPreferences({ [key]: value });
       setPrefs(updated);
+      if (key === "aiTipsEnabled") {
+        setThinkingCloudEnabled(updated.aiTipsEnabled);
+      }
       if (key === "notificationsEnabled") {
         await syncScheduledReminders(updated);
       }
     } catch {
       setPrefs(prefs);
+      if (key === "aiTipsEnabled") {
+        setThinkingCloudEnabled(prefs.aiTipsEnabled);
+      }
     }
   };
 
@@ -170,7 +184,12 @@ export function SettingsScreen() {
                       <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
                         Alerts
                       </Text>
-                      <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.85}
+                        className="font-sans mt-0.5 text-[15px] font-bold text-[#111827]"
+                      >
                         {prefs?.notificationsEnabled ? "On" : "Off"}
                       </Text>
                     </View>
@@ -190,7 +209,12 @@ export function SettingsScreen() {
                       <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
                         Currency
                       </Text>
-                      <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.85}
+                        className="font-sans mt-0.5 text-[15px] font-bold text-[#111827]"
+                      >
                         {prefs?.currency ?? "USD"}
                       </Text>
                     </View>
@@ -214,7 +238,12 @@ export function SettingsScreen() {
                       <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
                         Smart AI
                       </Text>
-                      <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.85}
+                        className="font-sans mt-0.5 text-[15px] font-bold text-[#111827]"
+                      >
                         {prefs?.aiTipsEnabled ? "Active" : "Off"}
                       </Text>
                     </View>
@@ -234,7 +263,12 @@ export function SettingsScreen() {
                       <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
                         Privacy
                       </Text>
-                      <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.85}
+                        className="font-sans mt-0.5 text-[15px] font-bold text-[#111827]"
+                      >
                         Protected
                       </Text>
                     </View>

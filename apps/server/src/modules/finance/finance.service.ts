@@ -12,6 +12,7 @@ import {
   type MonthlyExpensesMap,
   savingsGoals,
   transactions,
+  userPreferences,
 } from "../../db/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import {
@@ -98,22 +99,42 @@ export async function getOrCreateFinancialProfile(userId: string): Promise<Finan
   return created;
 }
 
+async function syncUserCurrencyPreference(
+  executor: Pick<typeof db, "insert">,
+  userId: string,
+  currency: string,
+) {
+  await executor
+    .insert(userPreferences)
+    .values({ userId, currency })
+    .onConflictDoUpdate({
+      target: userPreferences.userId,
+      set: { currency, updatedAt: new Date() },
+    });
+}
+
 export async function saveOnboardingProgress(
   userId: string,
   input: UpdateOnboardingInput,
 ): Promise<FinancialProfile> {
   const existing = await getOrCreateFinancialProfile(userId);
 
-  const [updated] = await db
-    .update(financialProfiles)
-    .set({
-      ...buildProfileUpdates(input, existing),
-      ...(input.onboardingStep !== undefined ? { onboardingStep: input.onboardingStep } : {}),
-    })
-    .where(eq(financialProfiles.userId, userId))
-    .returning();
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(financialProfiles)
+      .set({
+        ...buildProfileUpdates(input, existing),
+        ...(input.onboardingStep !== undefined ? { onboardingStep: input.onboardingStep } : {}),
+      })
+      .where(eq(financialProfiles.userId, userId))
+      .returning();
 
-  return updated;
+    if (input.currency !== undefined) {
+      await syncUserCurrencyPreference(tx, userId, input.currency);
+    }
+
+    return updated;
+  });
 }
 
 export async function completeOnboarding(
@@ -198,6 +219,10 @@ export async function completeOnboarding(
       }
     }
 
+    if (input.currency !== undefined) {
+      await syncUserCurrencyPreference(tx, userId, input.currency);
+    }
+
     return updatedProfile;
   });
 }
@@ -208,19 +233,25 @@ export async function updateFinancialProfile(
 ): Promise<FinancialProfile> {
   const existing = await getOrCreateFinancialProfile(userId);
 
-  const [updated] = await db
-    .update(financialProfiles)
-    .set({
-      ...buildProfileUpdates(input, existing),
-      ...(input.onboardingStep !== undefined ? { onboardingStep: input.onboardingStep } : {}),
-      ...(input.onboardingCompleted !== undefined
-        ? { onboardingCompleted: input.onboardingCompleted }
-        : {}),
-    })
-    .where(eq(financialProfiles.userId, userId))
-    .returning();
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(financialProfiles)
+      .set({
+        ...buildProfileUpdates(input, existing),
+        ...(input.onboardingStep !== undefined ? { onboardingStep: input.onboardingStep } : {}),
+        ...(input.onboardingCompleted !== undefined
+          ? { onboardingCompleted: input.onboardingCompleted }
+          : {}),
+      })
+      .where(eq(financialProfiles.userId, userId))
+      .returning();
 
-  return updated;
+    if (input.currency !== undefined) {
+      await syncUserCurrencyPreference(tx, userId, input.currency);
+    }
+
+    return updated;
+  });
 }
 
 function getMonthBounds(monthStr?: string) {
@@ -282,13 +313,20 @@ export async function getFinanceSummary(userId: string, month?: string) {
 
   const actualIncomes = userIncomes.filter((i) => !i.isEstimated);
   const estimatedIncomes = userIncomes.filter((i) => i.isEstimated);
-  const activeIncomes = actualIncomes.length > 0 ? actualIncomes : estimatedIncomes;
   const incomeIsEstimated = actualIncomes.length === 0 && estimatedIncomes.length > 0;
 
-  const manualIncomeTx = monthTx.filter((t) => t.type === "income" && t.source === "manual");
+  const hasDeclaredIncomes = userIncomes.length > 0;
+  const monthIncomeTx = monthTx.filter(
+    (t) =>
+      t.type === "income" &&
+      !t.isEstimated &&
+      (t.source === "manual" ||
+        (t.source === "statement" &&
+          (!hasDeclaredIncomes || !/\b(salary|payroll)\b/i.test(t.description)))),
+  );
   const totalMonthlyIncome =
-    activeIncomes.reduce((sum, i) => sum + normalizeIncomeToMonthly(i.amount, i.frequency), 0) +
-    manualIncomeTx.reduce((sum, t) => sum + t.amount, 0);
+    userIncomes.reduce((sum, i) => sum + normalizeIncomeToMonthly(i.amount, i.frequency), 0) +
+    monthIncomeTx.reduce((sum, t) => sum + t.amount, 0);
 
   const actualExpenseTx = monthTx.filter((t) => t.type === "expense" && !t.isEstimated);
   const estimatedExpenseTx = monthTx.filter((t) => t.type === "expense" && t.isEstimated);
@@ -348,6 +386,7 @@ export async function getFinanceSummary(userId: string, month?: string) {
     existingDebt: profile.existingDebt,
     monthlyDebtRepayment: profile.monthlyDebtRepayment,
     expenseBreakdown,
+    majorExpenses: profile.monthlyExpenses,
     budgetStatus,
     savingsGoals: userGoals,
     recentTransactions,

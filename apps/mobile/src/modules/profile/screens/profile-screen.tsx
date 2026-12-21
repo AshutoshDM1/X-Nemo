@@ -302,14 +302,16 @@ export function ProfileScreen() {
         <View className="flex-row gap-2.5">
           <Button
             variant="primary"
-            size="lg"
+            size="md"
             onPress={() => router.push("/onboarding?edit=true" as Href)}
-            className="h-12 flex-1 rounded-full bg-[#111827] px-3"
+            className="h-11 flex-1 rounded-full bg-[#111827] px-3"
           >
-            <Document size={16} color="#FFFFFF" />
+            <Document size={15} color="#FFFFFF" />
             <Button.Label
               numberOfLines={1}
-              className="font-sans text-[11.5px] font-semibold text-white"
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              className="font-sans text-[13px] font-semibold text-white"
             >
               Update Answers
             </Button.Label>
@@ -317,14 +319,16 @@ export function ProfileScreen() {
 
           <Button
             variant="primary"
-            size="lg"
+            size="md"
             onPress={() => router.push("/onboarding/statement" as Href)}
-            className="h-12 flex-1 rounded-full bg-[#111827] px-3"
+            className="h-11 flex-1 rounded-full bg-[#111827] px-3"
           >
-            <Download size={16} color="#FFFFFF" />
+            <Download size={15} color="#FFFFFF" />
             <Button.Label
               numberOfLines={1}
-              className="font-sans text-[11.5px] font-semibold text-white"
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              className="font-sans text-[13px] font-semibold text-white"
             >
               Import Statement
             </Button.Label>
@@ -336,26 +340,26 @@ export function ProfileScreen() {
           {user ? (
             <Button
               variant="danger"
-              size="lg"
+              size="md"
               isDisabled={isLoggingOut}
               onPress={() => void handleLogout()}
               accessibilityLabel="Log Out"
-              className="h-[52px] w-full rounded-full bg-[#EB3B3B]"
+              className="h-11 w-full rounded-full bg-[#EB3B3B]"
             >
-              <Logout size={18} color="#FFFFFF" />
-              <Button.Label className="font-sans text-[15px] font-semibold text-white">
+              <Logout size={16} color="#FFFFFF" />
+              <Button.Label className="font-sans text-[13.5px] font-semibold text-white">
                 {isLoggingOut ? "Logging Out..." : "Log Out"}
               </Button.Label>
             </Button>
           ) : (
             <Button
               variant="primary"
-              size="lg"
+              size="md"
               onPress={() => router.replace("/welcome")}
               accessibilityLabel="Sign In"
-              className="h-[52px] w-full rounded-full bg-[#0047FF]"
+              className="h-11 w-full rounded-full bg-[#0047FF]"
             >
-              <Button.Label className="font-sans text-[15px] font-semibold text-white">
+              <Button.Label className="font-sans text-[13.5px] font-semibold text-white">
                 Sign In
               </Button.Label>
             </Button>

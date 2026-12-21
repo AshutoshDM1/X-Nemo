@@ -1,15 +1,16 @@
-import { type Href, useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Button, Tabs } from "heroui-native";
 import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { FileText, Plus } from "reicon-react-native";
+import { Plus } from "reicon-react-native";
 import { type TransactionRecord, useFinanceStore } from "@/modules/finance";
 import { BudgetsTabView } from "../components/budgets-tab-view";
 import {
   BudgetModal,
   GoalModal,
   IncomeModal,
+  MajorExpenseModal,
   TransactionModal,
 } from "../components/finance-modals";
 import { GoalsTabView } from "../components/goals-tab-view";
@@ -41,6 +42,7 @@ export function TransactionsScreen() {
     removeTransaction,
     saveBudget,
     removeBudget,
+    saveMajorExpenses,
     addGoal,
     addGoalContribution,
     removeGoal,
@@ -50,6 +52,7 @@ export function TransactionsScreen() {
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
   const [incomeModalOpen, setIncomeModalOpen] = useState(false);
+  const [majorExpenseModalOpen, setMajorExpenseModalOpen] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
 
@@ -86,31 +89,17 @@ export function TransactionsScreen() {
             Money Manager
           </Text>
 
-          <View className="flex-row items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onPress={() => router.push("/onboarding/statement" as Href)}
-              className="h-9 rounded-full bg-[#F3F4F6] px-3"
-            >
-              <FileText size={14} color="#111827" />
-              <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
-                PDF
-              </Button.Label>
-            </Button>
-
-            <Button
-              variant="primary"
-              size="sm"
-              onPress={handlePrimaryAdd}
-              className="h-9 rounded-full bg-[#111827] px-3.5"
-            >
-              <Plus size={15} color="#FFFFFF" />
-              <Button.Label className="font-sans text-[12px] font-semibold text-white">
-                Add
-              </Button.Label>
-            </Button>
-          </View>
+          <Button
+            variant="primary"
+            size="sm"
+            onPress={handlePrimaryAdd}
+            className="h-9 rounded-full bg-[#111827] px-3.5"
+          >
+            <Plus size={15} color="#FFFFFF" />
+            <Button.Label className="font-sans text-[12px] font-semibold text-white">
+              Add
+            </Button.Label>
+          </Button>
         </View>
 
         {/* HeroUI Animated Tabs */}
@@ -162,6 +151,13 @@ export function TransactionsScreen() {
             onRemoveTransaction={(id) => void removeTransaction(id)}
             onOpenAddIncome={() => setIncomeModalOpen(true)}
             onRemoveIncome={(id) => void removeIncome(id)}
+            onOpenAddMajorExpense={() => setMajorExpenseModalOpen(true)}
+            onRemoveMajorExpense={(cat) => {
+              const next = { ...(summary?.majorExpenses ?? {}) };
+              next[cat] = 0;
+              void saveMajorExpenses(next);
+            }}
+            onOpenImportStatement={() => router.push("/onboarding/statement")}
           />
         ) : null}
 
@@ -220,6 +216,16 @@ export function TransactionsScreen() {
         isSaving={isMutating}
         onClose={() => setGoalModalOpen(false)}
         onSubmit={addGoal}
+      />
+
+      <MajorExpenseModal
+        visible={majorExpenseModalOpen}
+        isSaving={isMutating}
+        onClose={() => setMajorExpenseModalOpen(false)}
+        onSubmit={async ({ category, amount }) => {
+          const next = { ...(summary?.majorExpenses ?? {}), [category]: amount };
+          await saveMajorExpenses(next);
+        }}
       />
     </SafeAreaView>
   );

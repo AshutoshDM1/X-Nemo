@@ -1,6 +1,6 @@
 import { Button, PressableFeedback, Spinner } from "heroui-native";
 import { ScrollView, Text, View } from "react-native";
-import { ArrowDownLeft, ArrowUpRight, Plus, Trash9, Wallet } from "reicon-react-native";
+import { ArrowDownLeft, ArrowUpRight, FileText, Plus, Trash9, Wallet } from "reicon-react-native";
 import type { FinanceSummary, IncomeRecord, TransactionRecord } from "@/modules/finance";
 import { formatMoney, getCategoryBadge } from "../utils/formatters";
 
@@ -21,6 +21,9 @@ type TransactionsTabViewProps = {
   onRemoveTransaction: (id: string) => void;
   onOpenAddIncome: () => void;
   onRemoveIncome: (id: string) => void;
+  onOpenAddMajorExpense: () => void;
+  onRemoveMajorExpense: (category: string) => void;
+  onOpenImportStatement: () => void;
 };
 
 export function TransactionsTabView({
@@ -35,7 +38,13 @@ export function TransactionsTabView({
   onRemoveTransaction,
   onOpenAddIncome,
   onRemoveIncome,
+  onOpenAddMajorExpense,
+  onRemoveMajorExpense,
+  onOpenImportStatement,
 }: TransactionsTabViewProps) {
+  const majorExpenseEntries = Object.entries(summary?.majorExpenses ?? {}).filter(
+    ([, amount]) => typeof amount === "number" && amount > 0,
+  );
   return (
     <View className="gap-5">
       {/* Pastel Summary Bento */}
@@ -133,9 +142,22 @@ export function TransactionsTabView({
 
       {/* Transactions List */}
       <View className="gap-2.5">
-        <Text className="font-sans text-[17px] font-bold text-[#111827]">
-          Transactions ({transactions.length})
-        </Text>
+        <View className="flex-row items-center justify-between">
+          <Text className="font-sans text-[17px] font-bold text-[#111827]">
+            Transactions ({transactions.length})
+          </Text>
+          <Button
+            variant="secondary"
+            size="sm"
+            onPress={onOpenImportStatement}
+            className="h-8 rounded-full bg-[#F5F5F7] px-3"
+          >
+            <FileText size={13} color="#111827" />
+            <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
+              Import PDF
+            </Button.Label>
+          </Button>
+        </View>
 
         {isLoading && transactions.length === 0 ? (
           <View className="items-center py-8">
@@ -285,6 +307,76 @@ export function TransactionsTabView({
               </View>
             </View>
           ))
+        )}
+      </View>
+
+      {/* Recurring Major Expenses */}
+      <View className="gap-2.5">
+        <View className="flex-row items-center justify-between gap-2">
+          <Text className="font-sans text-[17px] font-bold text-[#111827]">
+            Major Expenses ({majorExpenseEntries.length})
+          </Text>
+          <Button
+            variant="secondary"
+            size="sm"
+            onPress={onOpenAddMajorExpense}
+            className="h-8 rounded-full bg-[#F5F5F7] px-3"
+          >
+            <Plus size={13} color="#111827" />
+            <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
+              Add Expense
+            </Button.Label>
+          </Button>
+        </View>
+
+        {majorExpenseEntries.length === 0 ? (
+          <View className="rounded-3xl bg-[#F5F5F7] p-5">
+            <Text className="font-sans text-center text-[13px] text-[#6B7280]">
+              No recurring major expenses added yet.
+            </Text>
+          </View>
+        ) : (
+          majorExpenseEntries.map(([cat, amount]) => {
+            const badge = getCategoryBadge(cat, false);
+            return (
+              <View
+                key={cat}
+                className="flex-row items-center justify-between gap-2.5 rounded-[22px] bg-[#F5F5F7] px-3 py-2.5"
+              >
+                <View className="flex-1 flex-row items-center gap-3">
+                  <View className={`h-11 w-11 items-center justify-center rounded-2xl ${badge.bg}`}>
+                    {badge.icon}
+                  </View>
+                  <View className="flex-1">
+                    <Text
+                      numberOfLines={1}
+                      className="font-sans text-[14px] font-semibold capitalize text-[#111827]"
+                    >
+                      {cat}
+                    </Text>
+                    <Text className="font-sans text-[11px] text-[#6B7280]">Monthly Recurring</Text>
+                  </View>
+                </View>
+
+                <View className="flex-row items-center gap-1">
+                  <Text className="font-sans text-[14px] font-bold text-[#111827]">
+                    {formatMoney(amount, currency)}
+                  </Text>
+
+                  <Button
+                    isIconOnly
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => onRemoveMajorExpense(cat)}
+                    accessibilityLabel={`Delete ${cat} major expense`}
+                    className="h-8 w-8 rounded-full"
+                  >
+                    <Trash9 size={15} color="#9CA3AF" />
+                  </Button>
+                </View>
+              </View>
+            );
+          })
         )}
       </View>
     </View>

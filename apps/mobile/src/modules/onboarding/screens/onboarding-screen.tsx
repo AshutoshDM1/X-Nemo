@@ -3,6 +3,7 @@ import { Button, Card, Chip, Input, PressableFeedback, Separator, Spinner } from
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 import {
   ArrowLeft,
   Calendar,
@@ -17,6 +18,7 @@ import {
   User,
 } from "reicon-react-native";
 import { useAuth } from "@/modules/auth";
+import { getCurrencySymbol } from "@/modules/transactions/utils/formatters";
 import type {
   AdditionalIncomeSource,
   ExpenseCategoryKey,
@@ -47,6 +49,15 @@ const PAY_FREQUENCIES = [
 ] as const;
 
 const INCOME_SOURCES = ["Salary", "Freelance", "Business", "Investments", "Other"] as const;
+
+const CURRENCY_OPTIONS = [
+  { code: "USD", label: "USD ($)" },
+  { code: "INR", label: "INR (₹)" },
+  { code: "EUR", label: "EUR (€)" },
+  { code: "GBP", label: "GBP (£)" },
+  { code: "CAD", label: "CAD ($)" },
+  { code: "AUD", label: "AUD ($)" },
+] as const;
 
 const EXPENSE_CATEGORIES: { key: ExpenseCategoryKey; label: string; placeholder: string }[] = [
   { key: "housing", label: "Rent or Housing", placeholder: "1200" },
@@ -183,6 +194,7 @@ function OnboardingForm({
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [currency, setCurrency] = useState(profile?.currency || "USD");
+  const currencySymbol = getCurrencySymbol(currency);
 
   // Step 1
   const [ageRange, setAgeRange] = useState<string | null>(profile?.ageRange ?? null);
@@ -486,14 +498,22 @@ function OnboardingForm({
 
               {isEditMode ? (
                 <Button
-                  variant="secondary"
+                  isIconOnly
+                  variant="primary"
                   size="sm"
                   onPress={() => router.replace("/(tabs)/dashboard")}
-                  className="h-9 rounded-full bg-[#F3F4F6] px-4"
+                  accessibilityLabel="Close"
+                  className="h-9 w-9 rounded-full bg-[#111827]"
                 >
-                  <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
-                    Close
-                  </Button.Label>
+                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                    <Path
+                      d="M18 6L6 18M6 6l12 12"
+                      stroke="#FFFFFF"
+                      strokeWidth={2.2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </Svg>
                 </Button>
               ) : (
                 <Button
@@ -653,9 +673,39 @@ function OnboardingForm({
               className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
             >
               <Card.Body className="gap-4 p-5">
+                <View className="gap-2.5">
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
+                    Default Currency
+                  </Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    {CURRENCY_OPTIONS.map((opt) => {
+                      const selected = currency === opt.code;
+                      return (
+                        <Chip
+                          key={opt.code}
+                          size="md"
+                          variant={selected ? "primary" : "soft"}
+                          onPress={() => setCurrency(opt.code)}
+                          className={`rounded-full px-3.5 py-1.5 ${
+                            selected ? "bg-[#111827]" : "bg-white"
+                          }`}
+                        >
+                          <Chip.Label
+                            className={`font-sans text-[13px] font-semibold ${
+                              selected ? "text-white" : "text-[#374151]"
+                            }`}
+                          >
+                            {opt.label}
+                          </Chip.Label>
+                        </Chip>
+                      );
+                    })}
+                  </View>
+                </View>
+
                 <View className="gap-2">
                   <Text className="font-sans text-[14px] font-semibold text-[#111827]">
-                    Monthly Income (USD $)
+                    Monthly Income ({currency} {currencySymbol})
                   </Text>
                   <Input
                     value={monthlyIncomeText}
@@ -738,7 +788,8 @@ function OnboardingForm({
                       className="flex-row items-center justify-between rounded-2xl bg-white px-3.5 py-2.5"
                     >
                       <Text className="font-sans text-[13px] font-semibold text-[#111827]">
-                        {item.source} · ${item.amount.toLocaleString()}
+                        {item.source} · {currencySymbol}
+                        {item.amount.toLocaleString()}
                       </Text>
                       <Button
                         isIconOnly
@@ -766,7 +817,7 @@ function OnboardingForm({
                       value={newSourceAmount}
                       onChangeText={setNewSourceAmount}
                       keyboardType="numeric"
-                      placeholder="$"
+                      placeholder={currencySymbol}
                       className="h-10 w-24 rounded-2xl border border-[#E5E7EB] bg-white px-3 font-sans text-[13px] text-[#111827]"
                     />
                     <Button
@@ -798,7 +849,8 @@ function OnboardingForm({
                     Estimated Monthly Total
                   </Text>
                   <Text className="font-sans text-[18px] font-bold text-[#111827]">
-                    ${totalMonthlyExpenses.toLocaleString()}
+                    {currencySymbol}
+                    {totalMonthlyExpenses.toLocaleString()}
                   </Text>
                 </View>
 
@@ -832,7 +884,7 @@ function OnboardingForm({
               <Card.Body className="gap-4 p-5">
                 <View className="gap-2">
                   <Text className="font-sans text-[14px] font-semibold text-[#111827]">
-                    Current Savings ($)
+                    Current Savings ({currencySymbol})
                   </Text>
                   <Input
                     value={currentSavingsText}
@@ -845,7 +897,7 @@ function OnboardingForm({
 
                 <View className="gap-2">
                   <Text className="font-sans text-[14px] font-semibold text-[#111827]">
-                    Existing Total Debt ($)
+                    Existing Total Debt ({currencySymbol})
                   </Text>
                   <Input
                     value={existingDebtText}
@@ -858,7 +910,7 @@ function OnboardingForm({
 
                 <View className="gap-2">
                   <Text className="font-sans text-[14px] font-semibold text-[#111827]">
-                    Monthly Debt Repayments ($)
+                    Monthly Debt Repayments ({currencySymbol})
                   </Text>
                   <Input
                     value={monthlyDebtRepaymentText}
@@ -871,7 +923,7 @@ function OnboardingForm({
 
                 <View className="gap-2">
                   <Text className="font-sans text-[14px] font-semibold text-[#111827]">
-                    Other Regular Commitments ($/mo)
+                    Other Regular Commitments ({currencySymbol}/mo)
                   </Text>
                   <Input
                     value={otherCommitmentsText}

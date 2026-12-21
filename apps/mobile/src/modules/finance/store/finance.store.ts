@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { triggerSpendingAlertNotification } from "@/lib/notifications";
 import { useNotificationsStore } from "@/modules/notifications";
+import { updateFinancialProfile } from "@/modules/onboarding/api/finance.api";
 import {
   contributeGoal,
   createGoal,
@@ -71,6 +72,8 @@ type FinanceState = {
 
   saveBudget: (payload: { category: string; monthlyLimit: number }) => Promise<void>;
   removeBudget: (id: string) => Promise<void>;
+
+  saveMajorExpenses: (monthlyExpenses: Record<string, number>) => Promise<void>;
 
   addGoal: (payload: {
     title: string;
@@ -257,6 +260,16 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     set({ isMutating: true, error: null });
     try {
       await deleteGoal(id);
+      await get().refreshSummary();
+    } finally {
+      set({ isMutating: false });
+    }
+  },
+
+  saveMajorExpenses: async (monthlyExpenses) => {
+    set({ isMutating: true, error: null });
+    try {
+      await updateFinancialProfile({ monthlyExpenses });
       await get().refreshSummary();
     } finally {
       set({ isMutating: false });

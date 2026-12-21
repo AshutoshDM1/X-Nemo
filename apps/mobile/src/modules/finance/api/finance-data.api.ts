@@ -73,6 +73,7 @@ export type FinanceSummary = {
   existingDebt: number;
   monthlyDebtRepayment: number;
   expenseBreakdown: ExpenseBreakdownItem[];
+  majorExpenses?: Record<string, number>;
   budgetStatus: BudgetStatusItem[];
   savingsGoals: SavingsGoalRecord[];
   recentTransactions: TransactionRecord[];

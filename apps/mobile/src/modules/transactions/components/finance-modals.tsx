@@ -1,4 +1,4 @@
-import { Button, Chip, Dialog, Input, Label, PressableFeedback, TextField } from "heroui-native";
+import { Button, Chip, Dialog, Input, Tabs, TextField } from "heroui-native";
 import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import type { TransactionRecord } from "@/modules/finance";
@@ -103,34 +103,41 @@ function TransactionModalBody({
         <Dialog.Close />
       </View>
 
-      <ScrollView className="max-h-[420px]" keyboardShouldPersistTaps="handled">
-        <View className="gap-4">
-          <View className="flex-row gap-2 rounded-full bg-[#F5F5F7] p-1">
-            {(["expense", "income"] as const).map((t) => {
-              const active = type === t;
-              return (
-                <PressableFeedback
-                  key={t}
-                  onPress={() => setType(t)}
-                  className={`flex-1 overflow-hidden rounded-full py-2 ${
-                    active ? "bg-[#111827]" : "bg-transparent"
-                  }`}
-                >
-                  <PressableFeedback.Highlight />
-                  <Text
-                    className={`font-sans text-center text-[13px] font-semibold capitalize ${
-                      active ? "text-white" : "text-[#4B5563]"
-                    }`}
+      <ScrollView className="max-h-[380px]" keyboardShouldPersistTaps="handled">
+        <View className="gap-4 pb-1">
+          <Tabs
+            value={type}
+            onValueChange={(value) => setType(value as "expense" | "income")}
+            variant="primary"
+          >
+            <Tabs.List className="w-full rounded-full bg-[#F5F5F7] p-1">
+              <Tabs.Indicator
+                style={{ shadowOpacity: 0, elevation: 0 }}
+                className="rounded-full bg-[#111827] shadow-none"
+              />
+              {(["expense", "income"] as const).map((t) => {
+                const active = type === t;
+                return (
+                  <Tabs.Trigger
+                    key={t}
+                    value={t}
+                    className="flex-1 items-center justify-center rounded-full py-2"
                   >
-                    {t}
-                  </Text>
-                </PressableFeedback>
-              );
-            })}
-          </View>
+                    <Tabs.Label
+                      className={`font-sans text-[13px] font-semibold capitalize ${
+                        active ? "text-white" : "text-[#4B5563]"
+                      }`}
+                    >
+                      {t}
+                    </Tabs.Label>
+                  </Tabs.Trigger>
+                );
+              })}
+            </Tabs.List>
+          </Tabs>
 
-          <TextField>
-            <Label className="font-sans text-[12px] font-semibold text-[#6B7280]">Amount</Label>
+          <TextField className="gap-1.5">
+            <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Amount</Text>
             <Input
               value={amountText}
               onChangeText={setAmountText}
@@ -140,10 +147,8 @@ function TransactionModalBody({
             />
           </TextField>
 
-          <TextField>
-            <Label className="font-sans text-[12px] font-semibold text-[#6B7280]">
-              Description
-            </Label>
+          <TextField className="gap-1.5">
+            <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Description</Text>
             <Input
               value={description}
               onChangeText={setDescription}
@@ -152,54 +157,55 @@ function TransactionModalBody({
             />
           </TextField>
 
-          {type === "expense" ? (
-            <View className="gap-2">
-              <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Category</Text>
+          <View className="min-h-[136px] gap-2">
+            <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Category</Text>
+            {type === "expense" ? (
               <View className="flex-row flex-wrap gap-2">
                 {EXPENSE_CATEGORIES.map((cat) => {
                   const active = category === cat;
                   return (
-                    <PressableFeedback
+                    <Chip
                       key={cat}
+                      size="sm"
+                      variant={active ? "primary" : "soft"}
                       onPress={() => setCategory(cat)}
-                      className="overflow-hidden rounded-full"
+                      className={`rounded-full px-3 py-1 ${
+                        active ? "bg-[#111827]" : "bg-[#F5F5F7]"
+                      }`}
                     >
-                      <PressableFeedback.Highlight />
-                      <Chip
-                        size="sm"
-                        variant={active ? "primary" : "soft"}
-                        className={`rounded-full px-3 py-1 ${
-                          active ? "bg-[#111827]" : "bg-[#F5F5F7]"
+                      <Chip.Label
+                        className={`font-sans text-[12px] capitalize ${
+                          active ? "text-white" : "text-[#374151]"
                         }`}
                       >
-                        <Chip.Label
-                          className={`font-sans text-[12px] capitalize ${
-                            active ? "text-white" : "text-[#374151]"
-                          }`}
-                        >
-                          {cat}
-                        </Chip.Label>
-                      </Chip>
-                    </PressableFeedback>
+                        {cat}
+                      </Chip.Label>
+                    </Chip>
                   );
                 })}
               </View>
-            </View>
-          ) : null}
-
-          <Button
-            variant="primary"
-            size="lg"
-            onPress={() => void handleSave()}
-            isDisabled={isSaving || parsePositive(amountText) <= 0 || !description.trim()}
-            className="mt-1 h-12 rounded-full bg-[#111827]"
-          >
-            <Button.Label className="font-sans text-[14px] font-semibold text-white">
-              {isSaving ? "Saving..." : initial ? "Save Changes" : "Add Transaction"}
-            </Button.Label>
-          </Button>
+            ) : (
+              <View className="flex-1 justify-center rounded-2xl bg-[#F8FAFC] px-4 py-3">
+                <Text className="font-sans text-[13px] font-medium text-[#4B5563]">
+                  Recorded automatically under Income.
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
       </ScrollView>
+
+      <Button
+        variant="primary"
+        size="lg"
+        onPress={() => void handleSave()}
+        isDisabled={isSaving || parsePositive(amountText) <= 0 || !description.trim()}
+        className="h-12 w-full rounded-full bg-[#111827]"
+      >
+        <Button.Label className="font-sans text-[14px] font-semibold text-white">
+          {isSaving ? "Saving..." : initial ? "Save Changes" : "Add Transaction"}
+        </Button.Label>
+      </Button>
     </View>
   );
 }
@@ -258,8 +264,8 @@ function IncomeModalBody({
         <Dialog.Close />
       </View>
 
-      <TextField>
-        <Label className="font-sans text-[12px] font-semibold text-[#6B7280]">Source</Label>
+      <TextField className="gap-1.5">
+        <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Source</Text>
         <Input
           value={source}
           onChangeText={setSource}
@@ -268,8 +274,8 @@ function IncomeModalBody({
         />
       </TextField>
 
-      <TextField>
-        <Label className="font-sans text-[12px] font-semibold text-[#6B7280]">Amount</Label>
+      <TextField className="gap-1.5">
+        <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Amount</Text>
         <Input
           value={amountText}
           onChangeText={setAmountText}
@@ -283,26 +289,21 @@ function IncomeModalBody({
         {INCOME_FREQUENCIES.map((freq) => {
           const active = frequency === freq;
           return (
-            <PressableFeedback
+            <Chip
               key={freq}
+              size="sm"
+              variant={active ? "primary" : "soft"}
               onPress={() => setFrequency(freq)}
-              className="overflow-hidden rounded-full"
+              className={`rounded-full px-3 py-1 ${active ? "bg-[#111827]" : "bg-[#F5F5F7]"}`}
             >
-              <PressableFeedback.Highlight />
-              <Chip
-                size="sm"
-                variant={active ? "primary" : "soft"}
-                className={`rounded-full px-3 py-1 ${active ? "bg-[#111827]" : "bg-[#F5F5F7]"}`}
+              <Chip.Label
+                className={`font-sans text-[12px] capitalize ${
+                  active ? "text-white" : "text-[#374151]"
+                }`}
               >
-                <Chip.Label
-                  className={`font-sans text-[12px] capitalize ${
-                    active ? "text-white" : "text-[#374151]"
-                  }`}
-                >
-                  {freq}
-                </Chip.Label>
-              </Chip>
-            </PressableFeedback>
+                {freq}
+              </Chip.Label>
+            </Chip>
           );
         })}
       </View>
@@ -379,32 +380,27 @@ function BudgetModalBody({
         {(["overall", ...EXPENSE_CATEGORIES] as const).map((cat) => {
           const active = category === cat;
           return (
-            <PressableFeedback
+            <Chip
               key={cat}
+              size="sm"
+              variant={active ? "primary" : "soft"}
               onPress={() => setCategory(cat)}
-              className="overflow-hidden rounded-full"
+              className={`rounded-full px-3 py-1 ${active ? "bg-[#111827]" : "bg-[#F5F5F7]"}`}
             >
-              <PressableFeedback.Highlight />
-              <Chip
-                size="sm"
-                variant={active ? "primary" : "soft"}
-                className={`rounded-full px-3 py-1 ${active ? "bg-[#111827]" : "bg-[#F5F5F7]"}`}
+              <Chip.Label
+                className={`font-sans text-[12px] capitalize ${
+                  active ? "text-white" : "text-[#374151]"
+                }`}
               >
-                <Chip.Label
-                  className={`font-sans text-[12px] capitalize ${
-                    active ? "text-white" : "text-[#374151]"
-                  }`}
-                >
-                  {cat}
-                </Chip.Label>
-              </Chip>
-            </PressableFeedback>
+                {cat}
+              </Chip.Label>
+            </Chip>
           );
         })}
       </View>
 
-      <TextField>
-        <Label className="font-sans text-[12px] font-semibold text-[#6B7280]">Monthly Limit</Label>
+      <TextField className="gap-1.5">
+        <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Monthly Limit</Text>
         <Input
           value={limitText}
           onChangeText={setLimitText}
@@ -495,8 +491,8 @@ function GoalModalBody({
         <Dialog.Close />
       </View>
 
-      <TextField>
-        <Label className="font-sans text-[12px] font-semibold text-[#6B7280]">Goal Title</Label>
+      <TextField className="gap-1.5">
+        <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Goal Title</Text>
         <Input
           value={title}
           onChangeText={setTitle}
@@ -505,8 +501,8 @@ function GoalModalBody({
         />
       </TextField>
 
-      <TextField>
-        <Label className="font-sans text-[12px] font-semibold text-[#6B7280]">Target Amount</Label>
+      <TextField className="gap-1.5">
+        <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Target Amount</Text>
         <Input
           value={targetText}
           onChangeText={setTargetText}
@@ -516,10 +512,10 @@ function GoalModalBody({
         />
       </TextField>
 
-      <TextField>
-        <Label className="font-sans text-[12px] font-semibold text-[#6B7280]">
+      <TextField className="gap-1.5">
+        <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">
           Already Saved (Optional)
-        </Label>
+        </Text>
         <Input
           value={initialText}
           onChangeText={setInitialText}
@@ -538,6 +534,108 @@ function GoalModalBody({
       >
         <Button.Label className="font-sans text-[14px] font-semibold text-white">
           {isSaving ? "Creating..." : "Create Goal"}
+        </Button.Label>
+      </Button>
+    </View>
+  );
+}
+
+export function MajorExpenseModal({
+  visible,
+  isSaving,
+  onClose,
+  onSubmit,
+}: {
+  visible: boolean;
+  isSaving: boolean;
+  onClose: () => void;
+  onSubmit: (payload: { category: string; amount: number }) => Promise<void>;
+}) {
+  return (
+    <Dialog isOpen={visible} onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay />
+        <Dialog.Content className="rounded-3xl bg-white p-5">
+          {visible ? (
+            <MajorExpenseModalBody isSaving={isSaving} onClose={onClose} onSubmit={onSubmit} />
+          ) : null}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog>
+  );
+}
+
+function MajorExpenseModalBody({
+  isSaving,
+  onClose,
+  onSubmit,
+}: {
+  isSaving: boolean;
+  onClose: () => void;
+  onSubmit: (payload: { category: string; amount: number }) => Promise<void>;
+}) {
+  const [category, setCategory] = useState("housing");
+  const [amountText, setAmountText] = useState("");
+
+  const handleSave = async () => {
+    const amount = parsePositive(amountText);
+    if (amount <= 0) return;
+    await onSubmit({ category, amount });
+    onClose();
+  };
+
+  return (
+    <View className="gap-4">
+      <View className="flex-row items-center justify-between">
+        <Dialog.Title className="font-sans text-[18px] font-bold text-[#111827]">
+          Add Major Expense
+        </Dialog.Title>
+        <Dialog.Close />
+      </View>
+
+      <View className="flex-row flex-wrap gap-2">
+        {EXPENSE_CATEGORIES.map((cat) => {
+          const active = category === cat;
+          return (
+            <Chip
+              key={cat}
+              size="sm"
+              variant={active ? "primary" : "soft"}
+              onPress={() => setCategory(cat)}
+              className={`rounded-full px-3 py-1 ${active ? "bg-[#111827]" : "bg-[#F5F5F7]"}`}
+            >
+              <Chip.Label
+                className={`font-sans text-[12px] capitalize ${
+                  active ? "text-white" : "text-[#374151]"
+                }`}
+              >
+                {cat}
+              </Chip.Label>
+            </Chip>
+          );
+        })}
+      </View>
+
+      <TextField className="gap-1.5">
+        <Text className="font-sans text-[12px] font-semibold text-[#6B7280]">Monthly Amount</Text>
+        <Input
+          value={amountText}
+          onChangeText={setAmountText}
+          keyboardType="numeric"
+          placeholder="0.00"
+          className="h-11 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-sans text-[15px] font-semibold"
+        />
+      </TextField>
+
+      <Button
+        variant="primary"
+        size="lg"
+        onPress={() => void handleSave()}
+        isDisabled={isSaving || parsePositive(amountText) <= 0}
+        className="h-12 rounded-full bg-[#111827]"
+      >
+        <Button.Label className="font-sans text-[14px] font-semibold text-white">
+          {isSaving ? "Saving..." : "Save Major Expense"}
         </Button.Label>
       </Button>
     </View>

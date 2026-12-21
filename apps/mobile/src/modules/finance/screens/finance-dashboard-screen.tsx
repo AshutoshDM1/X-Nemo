@@ -8,7 +8,7 @@ import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, Plus } from "reicon-reac
 import { Mascot, type MascotState } from "@/components/mascot";
 import { useAuth } from "@/modules/auth";
 import { useNotificationsStore } from "@/modules/notifications";
-import { getCategoryBadge } from "@/modules/transactions/utils/formatters";
+import { getCategoryBadge, getCurrencySymbol } from "@/modules/transactions/utils/formatters";
 import { useFinanceStore } from "../store/finance.store";
 
 const CATEGORY_COLORS = ["#F472D0", "#2563EB", "#10B981", "#FACC15", "#A855F7"];
@@ -90,8 +90,7 @@ function ExpenseDonutChart({
 }
 
 function formatMoney(amount: number, currency = "USD"): string {
-  const symbol =
-    currency === "INR" ? "₹" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : "$";
+  const symbol = getCurrencySymbol(currency);
   const abs = Math.abs(amount).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

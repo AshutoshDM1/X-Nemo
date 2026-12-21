@@ -76,17 +76,24 @@ export async function parseBankStatementPdf(
       "Rules:",
       "- Convert all dates to YYYY-MM-DD (if year is missing, infer from statement period).",
       "- Amounts must always be positive numbers; use `type: 'income'` for credits/deposits/salary and `type: 'expense'` for debits/purchases/bills/withdrawals.",
-      "- Categorize each transaction into one of: housing, groceries, transportation, utilities, shopping, entertainment, subscriptions, healthcare, income, other.",
+      "- Categorize each transaction accurately by merchant/source into one of: housing, groceries, transportation, utilities, shopping, entertainment, subscriptions, healthcare, income, other.",
+      "- Merchant categorization hints: Amazon/Flipkart/Myntra/e-commerce/retail -> shopping; Swiggy/Zomato/BigBasket/Blinkit/supermarkets -> groceries; electricity/water/gas/broadband/mobile recharge -> utilities; rent/landlord -> housing; Netflix/Spotify/Apple/SaaS -> subscriptions; Uber/Ola/metro/fuel -> transportation.",
+      "- For `suggestedIncomeSources`, include ONLY clear non-UPI company/employer salary or payroll direct deposits (e.g., 'ACME CORP SALARY', 'NEFT PAYROLL'). NEVER include any UPI transaction (e.g. 'UPI/...', '@ok...', '@ybl...', peer-to-peer transfers, or refunds).",
       "- Ignore running balance columns, headers, footers, and page numbers.",
       "- Compute summary totals accurately from the extracted transactions, list top spending categories, detect recurring subscriptions if any, and write a concise 1-2 sentence summary note.",
     ].join("\n"),
     prompt: `File: ${fileName}\nPages: ${pageCount}\n\nStatement Text:\n${clippedText}`,
   });
 
+  const filteredSuggestedIncomeSources = (output.suggestedIncomeSources ?? []).filter(
+    (s) => !/\bupi\b|@/i.test(s.source) && !/\bupi\b|@/i.test(s.reason),
+  );
+
   return {
     fileName,
     pageCount,
     transactions: output.transactions,
+    suggestedIncomeSources: filteredSuggestedIncomeSources,
     summary: output.summary,
   };
 }
@@ -117,18 +124,16 @@ export async function confirmStatementTransactions(userId: string, input: Confir
 
     const inserted = await tx.insert(transactions).values(rowsToInsert).returning();
 
-    const incomeRows = input.transactions
-      .filter((item) => item.type === "income")
-      .map((item) => ({
-        userId,
-        source: item.description,
-        amount: item.amount,
-        frequency: "monthly",
-        isEstimated: false,
-      }));
-
-    if (incomeRows.length > 0) {
-      await tx.insert(incomes).values(incomeRows);
+    if (input.confirmedIncomeSources.length > 0) {
+      await tx.insert(incomes).values(
+        input.confirmedIncomeSources.map((inc) => ({
+          userId,
+          source: inc.source,
+          amount: inc.amount,
+          frequency: "monthly",
+          isEstimated: false,
+        })),
+      );
     }
 
     return {

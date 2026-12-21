@@ -124,16 +124,27 @@ export function FinanceDashboardScreen() {
 
   const overallBudget = summary?.budgetStatus.find((b) => b.category === "overall");
   const isOverAnyBudget = summary?.budgetStatus.some((b) => b.isOverBudget) ?? false;
+  const completedGoal = summary?.savingsGoals.find(
+    (g) => g.targetAmount > 0 && g.currentAmount >= g.targetAmount,
+  );
   const primaryInsight = insights[0];
 
   const mascotState: MascotState =
-    !summary || (summary.availableBalance >= 0 && !isOverAnyBudget) ? "happy" : "surprised";
+    summary && summary.availableBalance < 0
+      ? "sad"
+      : isOverAnyBudget
+        ? "surprised"
+        : completedGoal || !summary || summary.availableBalance >= 0
+          ? "happy"
+          : "idle";
 
   const nemoBannerText = isOverAnyBudget
     ? "You've crossed a monthly budget limit. Ask Nemo how to rebalance."
-    : summary && summary.availableBalance > 0
-      ? `You have ${formatMoney(summary.availableBalance, currency)} left this month!`
-      : "Ask Nemo AI to review your spending, budgets & goals.";
+    : completedGoal
+      ? `Congrats! You reached your "${completedGoal.title}" savings goal!`
+      : summary && summary.availableBalance > 0
+        ? `You have ${formatMoney(summary.availableBalance, currency)} left this month!`
+        : "Ask Nemo AI to review your spending, budgets & goals.";
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top"]}>

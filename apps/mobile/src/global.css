@@ -42,17 +42,17 @@
   .font-medium {
     /* biome-ignore lint/a11y/useGenericFontNames: React Native requires a single fontFamily string */
     font-family: "PlusJakartaSans_500Medium";
-    font-weight: 500;
+    font-weight: normal;
   }
   .font-semibold {
     /* biome-ignore lint/a11y/useGenericFontNames: React Native requires a single fontFamily string */
     font-family: "PlusJakartaSans_600SemiBold";
-    font-weight: 600;
+    font-weight: normal;
   }
   .font-bold {
     /* biome-ignore lint/a11y/useGenericFontNames: React Native requires a single fontFamily string */
     font-family: "PlusJakartaSans_700Bold";
-    font-weight: 700;
+    font-weight: normal;
   }
 }
 

@@ -42,19 +42,19 @@ export function SplashIntroScreen() {
         <View className="flex-1 items-center justify-center gap-7">
           <SplashCollage />
 
-          <View className="items-center gap-3 px-2">
-            <View className="items-center gap-1.5">
-              <Text className="font-sans text-center text-[34px] font-bold leading-[40px] tracking-tight text-[#111827]">
+          <View className="w-full items-center gap-3 px-2">
+            <View className="w-full items-center gap-1.5">
+              <Text className="w-full font-sans text-center text-[34px] font-bold leading-[42px] tracking-tight text-[#111827]">
                 Your money,
               </Text>
-              <View className="rounded-full bg-[#FEF08A] px-5 py-1">
-                <Text className="font-sans text-center text-[34px] font-bold leading-[40px] tracking-tight text-[#111827]">
+              <View className="rounded-full bg-[#FEF08A] px-6 py-1.5">
+                <Text className="font-sans text-center text-[34px] font-bold leading-[42px] tracking-tight text-[#111827]">
                   in control.
                 </Text>
               </View>
             </View>
 
-            <Text className="font-sans mt-1 text-center text-[15px] leading-[22px] text-[#4B5563]">
+            <Text className="w-full font-sans mt-1 text-center text-[15px] leading-[22px] text-[#4B5563]">
               {"Track, plan and grow your\nfinances with Nemo."}
             </Text>
           </View>

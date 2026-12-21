@@ -20,7 +20,7 @@
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://nemo-api.elitedev.online"
+        "EXPO_PUBLIC_API_URL": "https://nemo-backend.elitedev.online"
       }
     }
   },

@@ -125,7 +125,7 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
               shadowOffset: { width: 0, height: 3 },
               shadowOpacity: 0.12,
               shadowRadius: 8,
-              elevation: 4,
+              elevation: 2,
             }}
             className="max-w-[220px] rounded-2xl border border-[#E5E7EB] bg-white px-3 py-1 active:opacity-80"
           >
@@ -146,18 +146,18 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
           {/* 3 curved cloud trailing dots emerging from the mascot */}
           <View
             pointerEvents="none"
-            style={{ transform: [{ translateX: 11 }] }}
+            style={{ transform: [{ translateX: 8 }] }}
             className="mt-0.5 h-2 w-2 rounded-full border border-[#E5E7EB] bg-white"
           />
           <View
             pointerEvents="none"
-            style={{ transform: [{ translateX: 6 }] }}
+            style={{ transform: [{ translateX: 4 }] }}
             className="mt-0.5 h-1.5 w-1.5 rounded-full border border-[#E5E7EB] bg-white"
           />
           <View
             pointerEvents="none"
-            style={{ transform: [{ translateX: 2 }] }}
-            className="mt-1 h-1.5 w-1.5 rounded-full border border-[#E5E7EB] bg-white"
+            style={{ transform: [{ translateX: 1 }] }}
+            className="mt-1 h-0.75 w-0.75 rounded-full border border-[#E5E7EB] bg-white"
           />
         </View>
       ) : null}

@@ -76,7 +76,8 @@ export function SignUpScreen() {
     setIsSubmitting(true);
     try {
       await signUpWithEmail({ name: name.trim(), email: email.trim(), password });
-      router.replace("/dashboard");
+      // Navigation to /onboarding or /dashboard is handled centrally by RootLayoutNav
+      // once the user's financial profile has loaded.
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to create account. Please try again.");
     } finally {

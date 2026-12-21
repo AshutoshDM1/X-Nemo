@@ -15,9 +15,9 @@ import {
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
-import { HeroUINativeProvider } from "heroui-native";
+import { HeroUINativeProvider, Spinner } from "heroui-native";
 import { useEffect, useRef } from "react";
-import { Platform, useColorScheme } from "react-native";
+import { Platform, StyleSheet, useColorScheme, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { syncExpoPushToken, syncScheduledReminders } from "@/lib/notifications";
 import { AuthProvider, useAuth } from "@/modules/auth";
@@ -156,6 +156,25 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
     user,
   ]);
 
+  const isOnboardingCompleted = profile?.onboardingCompleted === true;
+  const isAuthReady = !isLoading && Boolean(navigationState?.key);
+
+  // Synchronously detect when the active route is not permitted for the current
+  // auth/onboarding state so restricted screens never flash before redirect runs.
+  const isWaitingForProfile = Boolean(user) && !hasLoaded;
+  const isRedirectingUnauth = isAuthReady && !user && !isAuthRoute;
+  const isRedirectingToOnboarding =
+    isAuthReady && Boolean(user) && hasLoaded && !isOnboardingCompleted && !isOnboardingRoute;
+  const isRedirectingToDashboard =
+    isAuthReady && Boolean(user) && hasLoaded && isOnboardingCompleted && isAuthRoute;
+
+  const isRouteBlocked =
+    !isAuthReady ||
+    isWaitingForProfile ||
+    isRedirectingUnauth ||
+    isRedirectingToOnboarding ||
+    isRedirectingToDashboard;
+
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <StatusBar style="dark" />
@@ -166,6 +185,16 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
           animation: "slide_from_right",
         }}
       />
+      {isRouteBlocked ? (
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+          ]}
+        >
+          <Spinner size="lg" />
+        </View>
+      ) : null}
       <NotificationPopup />
     </ThemeProvider>
   );

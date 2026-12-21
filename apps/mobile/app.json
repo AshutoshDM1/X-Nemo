@@ -4,24 +4,24 @@
     "slug": "nemo",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/mascot/nemo.png",
+    "icon": "./assets/images/icon.png",
     "scheme": "nemo",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/mascot/nemo.png"
+      "icon": "./assets/images/icon.png"
     },
     "android": {
       "package": "com.nemo.app",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
-        "foregroundImage": "./assets/mascot/nemo.png",
-        "monochromeImage": "./assets/mascot/nemo.png"
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "monochromeImage": "./assets/images/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "server",
-      "favicon": "./assets/mascot/nemo.png"
+      "favicon": "./assets/images/icon.png"
     },
     "plugins": [
       "expo-router",

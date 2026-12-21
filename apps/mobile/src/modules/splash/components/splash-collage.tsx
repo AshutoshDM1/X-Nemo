@@ -1,4 +1,15 @@
+import { useEffect } from "react";
 import { View } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 import { Mascot, type MascotState } from "@/components/mascot";
 
@@ -9,6 +20,57 @@ const SPLASH_MASCOT_STATES: readonly MascotState[] = [
   "listening",
   "idle",
 ];
+
+function FloatingTile({
+  children,
+  className,
+  baseRotateDeg,
+  delayMs,
+  floatDistance = 7,
+  floatDurationMs = 2400,
+  wobbleDeg = 4,
+}: {
+  children: React.ReactNode;
+  className: string;
+  baseRotateDeg: number;
+  delayMs: number;
+  floatDistance?: number;
+  floatDurationMs?: number;
+  wobbleDeg?: number;
+}) {
+  const enter = useSharedValue(0);
+  const float = useSharedValue(0);
+
+  useEffect(() => {
+    enter.value = withDelay(delayMs, withSpring(1, { damping: 12, stiffness: 150, mass: 0.9 }));
+    float.value = withDelay(
+      delayMs + 250,
+      withRepeat(
+        withSequence(
+          withTiming(1, { duration: floatDurationMs, easing: Easing.inOut(Easing.sin) }),
+          withTiming(-1, { duration: floatDurationMs, easing: Easing.inOut(Easing.sin) }),
+        ),
+        -1,
+        true,
+      ),
+    );
+  }, [delayMs, enter, float, floatDurationMs]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [
+      { translateY: (1 - enter.value) * 18 + float.value * floatDistance },
+      { rotate: `${baseRotateDeg + float.value * wobbleDeg}deg` },
+      { scale: 0.6 + enter.value * 0.4 },
+    ],
+  }));
+
+  return (
+    <Animated.View style={animatedStyle} className={className}>
+      {children}
+    </Animated.View>
+  );
+}
 
 function WalletIcon() {
   return (
@@ -86,10 +148,42 @@ function ReceiptIcon() {
 }
 
 export function SplashCollage() {
+  const mascotEnter = useSharedValue(0);
+  const sparklePulse = useSharedValue(0);
+
+  useEffect(() => {
+    mascotEnter.value = withSpring(1, { damping: 11, stiffness: 145, mass: 0.9 });
+    sparklePulse.value = withDelay(
+      320,
+      withRepeat(
+        withSequence(
+          withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0, { duration: 1100, easing: Easing.inOut(Easing.sin) }),
+        ),
+        -1,
+        true,
+      ),
+    );
+  }, [mascotEnter, sparklePulse]);
+
+  const mascotAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: mascotEnter.value,
+    transform: [{ scale: 0.68 + mascotEnter.value * 0.32 }],
+  }));
+
+  const sparkleAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: 0.55 + sparklePulse.value * 0.45,
+    transform: [
+      { scale: 0.9 + sparklePulse.value * 0.16 },
+      { translateX: sparklePulse.value * 2 },
+      { translateY: sparklePulse.value * -2 },
+    ],
+  }));
+
   return (
     <View className="relative h-[260px] w-[300px] items-center justify-center">
       {/* Top-right blue sparkle lines */}
-      <View className="absolute top-[16px] right-[52px] z-20">
+      <Animated.View style={sparkleAnimatedStyle} className="absolute top-[16px] right-[52px] z-20">
         <Svg width={48} height={48} viewBox="0 0 48 48" fill="none">
           <Line
             x1={8}
@@ -119,44 +213,60 @@ export function SplashCollage() {
             strokeLinecap="round"
           />
         </Svg>
-      </View>
+      </Animated.View>
 
       {/* Top-left yellow wallet tile */}
-      <View
-        style={{ transform: [{ rotate: "-14deg" }] }}
+      <FloatingTile
+        baseRotateDeg={-14}
+        delayMs={120}
+        floatDistance={6}
+        floatDurationMs={2300}
+        wobbleDeg={3.5}
         className="absolute top-[10px] left-[54px] z-10 h-[68px] w-[68px] items-center justify-center rounded-[20px] bg-[#FEF08A]"
       >
         <WalletIcon />
-      </View>
+      </FloatingTile>
 
       {/* Mid-left pink bar chart tile */}
-      <View
-        style={{ transform: [{ rotate: "-18deg" }] }}
+      <FloatingTile
+        baseRotateDeg={-18}
+        delayMs={210}
+        floatDistance={8}
+        floatDurationMs={2700}
+        wobbleDeg={-4}
         className="absolute top-[86px] left-[16px] z-20 h-[66px] w-[66px] items-center justify-center rounded-[20px] bg-[#F5C2FA]"
       >
         <BarChartIcon />
-      </View>
+      </FloatingTile>
 
       {/* Mid-right green pie chart tile */}
-      <View
-        style={{ transform: [{ rotate: "14deg" }] }}
+      <FloatingTile
+        baseRotateDeg={14}
+        delayMs={180}
+        floatDistance={7}
+        floatDurationMs={2550}
+        wobbleDeg={3.5}
         className="absolute top-[88px] right-[16px] z-10 h-[68px] w-[68px] items-center justify-center rounded-[20px] bg-[#A7F3D0]"
       >
         <PieChartIcon />
-      </View>
+      </FloatingTile>
 
       {/* Center Mascot */}
-      <View className="z-20 items-center justify-center">
+      <Animated.View style={mascotAnimatedStyle} className="z-20 items-center justify-center">
         <Mascot size={126} cycleStates={SPLASH_MASCOT_STATES} cycleIntervalMs={3000} interactive />
-      </View>
+      </Animated.View>
 
       {/* Bottom-right blue receipt tile */}
-      <View
-        style={{ transform: [{ rotate: "-12deg" }] }}
+      <FloatingTile
+        baseRotateDeg={-12}
+        delayMs={270}
+        floatDistance={6.5}
+        floatDurationMs={2900}
+        wobbleDeg={-3.5}
         className="absolute right-[52px] bottom-[34px] z-30 h-[64px] w-[64px] items-center justify-center rounded-[18px] bg-[#BAE6FD]"
       >
         <ReceiptIcon />
-      </View>
+      </FloatingTile>
     </View>
   );
 }

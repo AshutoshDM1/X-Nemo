@@ -28,9 +28,8 @@ export function WelcomeScreen() {
           : "/dashboard";
 
       await signInWithSocial(provider, callbackURL);
-      if (Platform.OS !== "web") {
-        router.replace("/dashboard");
-      }
+      // On native, RootLayoutNav redirects to /onboarding or /dashboard once the
+      // user's financial profile finishes loading.
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Social sign-in failed.");
     } finally {

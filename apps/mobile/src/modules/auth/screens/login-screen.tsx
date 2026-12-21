@@ -62,7 +62,8 @@ export function LoginScreen() {
     setIsSubmitting(true);
     try {
       await signInWithEmail({ email: email.trim(), password });
-      router.replace("/dashboard");
+      // Navigation to /onboarding or /dashboard is handled centrally by RootLayoutNav
+      // once the user's financial profile has loaded.
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to sign in. Please try again.");
     } finally {

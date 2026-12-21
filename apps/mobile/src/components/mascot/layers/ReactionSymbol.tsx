@@ -65,41 +65,43 @@ export function ReactionSymbol({ symbol, isError = false }: ReactionSymbolProps)
         : "#059669";
 
   return (
-    <AnimatedG x={172} y={24} animatedProps={groupProps}>
-      <Circle cx={0} cy={0} r={19} fill={badgeFill} stroke="#FFFFFF" strokeWidth={2.5} />
+    <G transform="translate(172, 24)">
+      <AnimatedG animatedProps={groupProps}>
+        <Circle cx={0} cy={0} r={19} fill={badgeFill} stroke="#FFFFFF" strokeWidth={2.5} />
 
-      {symbol === "question" ? (
-        <>
+        {symbol === "question" ? (
+          <>
+            <Path
+              d="M -5 -4 C -5 -9.5 5.5 -9.5 5.5 -3.5 C 5.5 0.5 0 1 0 5"
+              fill="none"
+              stroke={strokeColor}
+              strokeWidth={3.2}
+              strokeLinecap="round"
+            />
+            <Circle cx={0} cy={10.5} r={1.9} fill={strokeColor} />
+          </>
+        ) : null}
+
+        {symbol === "exclamation" ? (
+          <>
+            <Path
+              d="M 0 -9.5 L 0 3.5"
+              fill="none"
+              stroke={strokeColor}
+              strokeWidth={3.4}
+              strokeLinecap="round"
+            />
+            <Circle cx={0} cy={9.5} r={2} fill={strokeColor} />
+          </>
+        ) : null}
+
+        {symbol === "sparkle" ? (
           <Path
-            d="M -5 -4 C -5 -9.5 5.5 -9.5 5.5 -3.5 C 5.5 0.5 0 1 0 5"
-            fill="none"
-            stroke={strokeColor}
-            strokeWidth={3.2}
-            strokeLinecap="round"
+            d="M 0 -10 L 2.5 -2.5 L 10 0 L 2.5 2.5 L 0 10 L -2.5 2.5 L -10 0 L -2.5 -2.5 Z"
+            fill={strokeColor}
           />
-          <Circle cx={0} cy={10.5} r={1.9} fill={strokeColor} />
-        </>
-      ) : null}
-
-      {symbol === "exclamation" ? (
-        <>
-          <Path
-            d="M 0 -9.5 L 0 3.5"
-            fill="none"
-            stroke={strokeColor}
-            strokeWidth={3.4}
-            strokeLinecap="round"
-          />
-          <Circle cx={0} cy={9.5} r={2} fill={strokeColor} />
-        </>
-      ) : null}
-
-      {symbol === "sparkle" ? (
-        <Path
-          d="M 0 -10 L 2.5 -2.5 L 10 0 L 2.5 2.5 L 0 10 L -2.5 2.5 L -10 0 L -2.5 -2.5 Z"
-          fill={strokeColor}
-        />
-      ) : null}
-    </AnimatedG>
+        ) : null}
+      </AnimatedG>
+    </G>
   );
 }

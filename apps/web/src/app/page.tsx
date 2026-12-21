@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 const ANDROID_BUILD_URL =
-  "https://expo.dev/accounts/downloadmaster1/projects/nemo/builds/d66315f0-13ae-4c5d-a513-2587a2514c11";
+  "https://drive.google.com/file/d/1Ty6DlAoYHULkzZzPejLHksB4T6RK-iAy/view?usp=drive_link";
 
 export default function Home() {
   return (
@@ -49,19 +49,34 @@ export default function Home() {
           </span>
         </div>
 
-        <nav className="hidden items-center gap-8 text-sm font-medium text-[#111827] sm:flex">
-          <a href="#features" className="transition hover:text-[#1070FF]">
-            Features
-          </a>
+        <nav className="flex items-center gap-5 text-sm font-medium text-[#111827] sm:gap-7">
           <Link href="/docs" className="transition hover:text-[#1070FF]">
             Docs
           </Link>
-          <a href="#download" className="transition hover:text-[#1070FF]">
-            Download
-          </a>
-          <a href="#support" className="transition hover:text-[#1070FF]">
+          <Link href="/mcp" className="transition hover:text-[#1070FF]">
+            MCP
+          </Link>
+          <Link
+            href="/privacy"
+            className="hidden transition hover:text-[#1070FF] sm:inline"
+          >
+            Privacy
+          </Link>
+          <Link href="/support" className="transition hover:text-[#1070FF]">
             Support
-          </a>
+          </Link>
+          <Link href="/mcp" className="transition hover:text-[#1070FF]">
+            MCP
+          </Link>
+          <Link
+            href="/privacy"
+            className="hidden transition hover:text-[#1070FF] sm:inline"
+          >
+            Privacy
+          </Link>
+          <Link href="/support" className="transition hover:text-[#1070FF]">
+            Support
+          </Link>
         </nav>
 
         <a

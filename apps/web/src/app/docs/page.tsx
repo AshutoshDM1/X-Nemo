@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import {
+  CopyPromptButton,
+  McpSnippetBlock,
+} from "@/components/docs-copy-controls";
 
 export const metadata: Metadata = {
   title: "Docs",
@@ -8,61 +12,15 @@ export const metadata: Metadata = {
     "Overview of Nemo features including AI chat, voice onboarding, bank statement import, Money Manager, MCP server, and tech stack.",
 };
 
-const FEATURE_GROUPS = [
-  {
-    title: "Onboarding & Profile",
-    dot: "bg-[#FEF09C]",
-    items: [
-      "Voice-guided AI onboarding asking one question at a time, including default currency (USD, INR, EUR, GBP, CAD, AUD).",
-      "Manual multi-step onboarding form with live checklist and Update Answers editing.",
-      "App-wide currency synchronization across onboarding, dashboard, Money Manager, Settings, and AI tools.",
-    ],
-  },
-  {
-    title: "Money Manager",
-    dot: "bg-[#B3F7D0]",
-    items: [
-      "Three-bucket model: Income Sources (recurring), Major Expenses (monthly bills), and Transactions (credit/debit ledger).",
-      "Create, edit, and delete transactions, income sources, major expenses, budgets, and goals with confirmation dialogs.",
-      "PDF bank statement analyzer with merchant categorization, strict UPI exclusion from income sources, and opt-in payroll detection.",
-      "Case-insensitive overall and category budgets with overspend tracking, plus savings goals with progress rings and quick contributions.",
-    ],
-  },
-  {
-    title: "Nemo AI Chat & Voice",
-    dot: "bg-[#BFE3FF]",
-    items: [
-      "Streaming text chat and hands-free voice chat powered by Whisper transcription.",
-      "Interactive UI cards: confirmation prompts, single/multi selection, amount input, quick transaction entry, and visual budget breakdowns.",
-      "Quick-reply pills, retry button for failed turns, conversation history, and purchase affordability / goal projection tools.",
-      "Real-time web search and page scraping with source citations, backed by a GPT-first 4-model fallback chain.",
-    ],
-  },
-  {
-    title: "Memories & Mascot",
-    dot: "bg-[#F3BAFF]",
-    items: [
-      "Background memory extraction for preferences, goals, habits, facts, and constraints (editable in Settings).",
-      "Interactive Nemo mascot with expressions, 8-direction gaze, reaction symbols, and a toggleable thinking cloud.",
-    ],
-  },
-  {
-    title: "MCP Server",
-    dot: "bg-[#111827]",
-    items: [
-      "Built-in Streamable HTTP MCP endpoint (/mcp) with 13 finance & preference tools and 2 resources.",
-      "Per-user SHA-256 hashed API keys managed in Settings → MCP Server & API Keys.",
-      "Supports Authorization: Bearer <key> and x-api-key headers, plus a one-tap Copy Setup Prompt for external AI clients.",
-    ],
-  },
-  {
-    title: "Notifications & Settings",
-    dot: "bg-[#E5E7EB]",
-    items: [
-      "In-app notifications, scheduled reminders, and Expo push notification preferences.",
-      "Smart AI Insights switch, currency picker, chat history clearing, and Better Auth session management.",
-    ],
-  },
+const TOC = [
+  { id: "onboarding", label: "Onboarding" },
+  { id: "money-manager", label: "Money Manager" },
+  { id: "ai-chat", label: "AI Chat & Voice" },
+  { id: "memories", label: "Memories & Mascot" },
+  { id: "mcp-server", label: "MCP Server" },
+  { id: "notifications", label: "Notifications" },
+  { id: "tech-stack", label: "Tech Stack" },
+  { id: "security", label: "Security" },
 ] as const;
 
 const TECH_STACK = [
@@ -87,128 +45,271 @@ const TECH_STACK = [
 
 export default function DocsPage() {
   return (
-    <main className="min-h-screen bg-white px-6 py-7 text-[#111827] sm:px-10">
-      {/* Header */}
-      <header className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 pb-10">
-        <Link href="/" className="flex items-center gap-2.5">
-          <Image
-            src="/nemo-mascot.png"
-            alt="Nemo mascot"
-            width={30}
-            height={30}
-            className="rounded-full"
-            priority
-          />
-          <span className="text-lg font-bold tracking-tight text-[#111827]">
-            Nemo
-          </span>
-        </Link>
+    <main className="min-h-screen bg-white text-[#111827]">
+      {/* Minimal Top Bar */}
+      <header className="border-b border-[#F3F4F6] px-6 py-4 sm:px-10">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-2.5">
+            <Image
+              src="/nemo-mascot.png"
+              alt="Nemo mascot"
+              width={28}
+              height={28}
+              className="rounded-full"
+              priority
+            />
+            <span className="text-base font-bold tracking-tight text-[#111827]">
+              Nemo
+            </span>
+          </Link>
 
-        <Link
-          href="/"
-          className="rounded-full bg-[#F5F5F7] px-4 py-2 text-xs font-semibold text-[#111827] transition hover:bg-[#E5E7EB]"
-        >
-          ← Back
-        </Link>
+          <nav className="flex items-center gap-5 text-xs font-medium text-[#6B7280]">
+            <Link href="/mcp" className="transition hover:text-[#111827]">
+              MCP
+            </Link>
+            <Link href="/privacy" className="transition hover:text-[#111827]">
+              Privacy
+            </Link>
+            <Link href="/support" className="transition hover:text-[#111827]">
+              Support
+            </Link>
+            <Link href="/" className="transition hover:text-[#111827]">
+              Home
+            </Link>
+          </nav>
+        </div>
       </header>
 
-      {/* Content */}
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-12 pb-16">
-        <section className="space-y-3">
-          <span className="inline-block rounded-full bg-[#FFF08A] px-3 py-1 text-xs font-semibold text-[#111827]">
-            Docs
-          </span>
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Nemo Overview
-          </h1>
-          <p className="max-w-xl text-sm leading-relaxed text-[#4B5563]">
-            Minimal reference of Nemo&apos;s mobile app, AI agent, MCP server,
-            and tech stack.
-          </p>
-        </section>
-
-        {/* Features */}
-        <section className="space-y-5">
-          <h2 className="text-lg font-bold tracking-tight">Features</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {FEATURE_GROUPS.map((group) => (
-              <div
-                key={group.title}
-                className="flex flex-col gap-3 rounded-2xl bg-[#F5F5F7] p-5"
-              >
-                <div className="flex items-center gap-2">
-                  <span className={`h-2.5 w-2.5 rounded-full ${group.dot}`} />
-                  <h3 className="text-sm font-bold text-[#111827]">
-                    {group.title}
-                  </h3>
-                </div>
-                <ul className="space-y-2 text-[13px] leading-relaxed text-[#374151]">
-                  {group.items.map((item) => (
-                    <li key={item} className="flex gap-2">
-                      <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#9CA3AF]" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+      {/* Docs Layout: Sticky Left TOC + Clean Right Article */}
+      <div className="mx-auto flex w-full max-w-5xl gap-12 px-6 py-12 sm:px-10">
+        {/* Left Sidebar TOC */}
+        <aside className="hidden w-44 shrink-0 md:block">
+          <div className="sticky top-10 space-y-3">
+            <p className="text-[11px] font-semibold tracking-wider text-[#9CA3AF] uppercase">
+              On This Page
+            </p>
+            <nav className="flex flex-col gap-2">
+              {TOC.map((item) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  className="text-[13px] text-[#6B7280] transition hover:text-[#111827]"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
           </div>
-        </section>
+        </aside>
 
-        {/* MCP Quick Reference */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-bold tracking-tight">
-            MCP Quick Reference
-          </h2>
-          <div className="space-y-2 rounded-2xl bg-[#F5F5F7] p-5 text-[13px] text-[#374151]">
-            <p>
-              <span className="font-semibold text-[#111827]">Endpoint:</span>{" "}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs">
+        {/* Main Content */}
+        <article className="min-w-0 max-w-2xl flex-1 space-y-11">
+          {/* Page Header */}
+          <div className="space-y-4 border-b border-[#E5E7EB] pb-8">
+            <div className="flex items-start justify-between gap-4">
+              <h1 className="text-3xl font-bold tracking-tight text-[#111827] sm:text-4xl">
+                Nemo Docs
+              </h1>
+              <CopyPromptButton />
+            </div>
+            <p className="text-[15px] leading-relaxed text-[#4B5563]">
+              Minimal reference for Nemo&apos;s mobile app, AI chat, bank
+              statement import, MCP server, and backend stack.
+            </p>
+          </div>
+
+          {/* Onboarding */}
+          <section id="onboarding" className="scroll-mt-10 space-y-3">
+            <h2 className="text-xl font-semibold tracking-tight text-[#111827]">
+              Onboarding
+            </h2>
+            <p className="text-[14px] leading-relaxed text-[#4B5563]">
+              Set up your financial profile by voice or manual form. Default
+              currency syncs across the entire app and AI tools.
+            </p>
+            <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-[#4B5563]">
+              <li>
+                Voice-guided AI onboarding asking one question at a time
+                (including{" "}
+                <code className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-xs">
+                  USD
+                </code>
+                ,{" "}
+                <code className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-xs">
+                  INR
+                </code>
+                ,{" "}
+                <code className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-xs">
+                  EUR
+                </code>
+                ,{" "}
+                <code className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-xs">
+                  GBP
+                </code>
+                ,{" "}
+                <code className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-xs">
+                  CAD
+                </code>
+                ,{" "}
+                <code className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-xs">
+                  AUD
+                </code>
+                ).
+              </li>
+              <li>
+                Manual multi-step onboarding form with live checklist and Update
+                Answers.
+              </li>
+            </ul>
+          </section>
+
+          {/* Money Manager */}
+          <section id="money-manager" className="scroll-mt-10 space-y-3">
+            <h2 className="text-xl font-semibold tracking-tight text-[#111827]">
+              Money Manager
+            </h2>
+            <p className="text-[14px] leading-relaxed text-[#4B5563]">
+              Finances are organized into three distinct buckets so imports
+              never overwrite your declared baseline.
+            </p>
+            <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-[#4B5563]">
+              <li>
+                <span className="font-medium text-[#111827]">
+                  Income Sources
+                </span>{" "}
+                — recurring income entered manually (or opted in from payroll
+                credits).
+              </li>
+              <li>
+                <span className="font-medium text-[#111827]">
+                  Major Expenses
+                </span>{" "}
+                — recurring monthly bills such as rent and utilities.
+              </li>
+              <li>
+                <span className="font-medium text-[#111827]">Transactions</span>{" "}
+                — full debit/credit ledger with confirmation dialogs before
+                deleting any record.
+              </li>
+              <li>
+                PDF bank statement import with automatic merchant categorization
+                and strict UPI exclusion from income sources.
+              </li>
+              <li>
+                Case-insensitive overall and category budgets, overspend alerts,
+                and savings goals with progress rings and quick contributions.
+              </li>
+            </ul>
+          </section>
+
+          {/* AI Chat & Voice */}
+          <section id="ai-chat" className="scroll-mt-10 space-y-3">
+            <h2 className="text-xl font-semibold tracking-tight text-[#111827]">
+              AI Chat & Voice
+            </h2>
+            <p className="text-[14px] leading-relaxed text-[#4B5563]">
+              Chat by text or hands-free voice (Whisper transcription) with live
+              streaming, tool execution, and interactive human-in-the-loop UI
+              cards.
+            </p>
+            <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-[#4B5563]">
+              <li>
+                Interactive cards: confirmation prompts, single/multi selection,
+                amount input, quick transaction entry, and visual budget
+                breakdowns.
+              </li>
+              <li>
+                Quick-reply pills, retry button for failed turns, conversation
+                history, affordability checks, and goal projections.
+              </li>
+              <li>
+                Real-time web search and URL scraping (Tavily) with source
+                citations, backed by a GPT-first 4-model fallback chain.
+              </li>
+            </ul>
+          </section>
+
+          {/* Memories & Mascot */}
+          <section id="memories" className="scroll-mt-10 space-y-3">
+            <h2 className="text-xl font-semibold tracking-tight text-[#111827]">
+              Memories & Mascot
+            </h2>
+            <p className="text-[14px] leading-relaxed text-[#4B5563]">
+              Durable preferences, goals, habits, facts, and constraints are
+              extracted in the background via Redis/BullMQ and can be edited
+              anytime from Settings. The Nemo mascot supports expressions,
+              8-direction gaze, reaction symbols, and a toggleable thinking
+              cloud.
+            </p>
+          </section>
+
+          {/* MCP Server */}
+          <section id="mcp-server" className="scroll-mt-10 space-y-4">
+            <h2 className="text-xl font-semibold tracking-tight text-[#111827]">
+              MCP Server
+            </h2>
+            <p className="text-[14px] leading-relaxed text-[#4B5563]">
+              Generate a per-user API key from{" "}
+              <span className="font-medium text-[#111827]">
+                Settings → MCP Server &amp; API Keys
+              </span>
+              , then connect any external AI client to{" "}
+              <code className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-xs">
                 POST /mcp
-              </code>
-            </p>
-            <p>
-              <span className="font-semibold text-[#111827]">Auth:</span>{" "}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs">
-                Authorization: Bearer nemo_mcp_…
               </code>{" "}
-              or{" "}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs">
-                x-api-key
-              </code>
+              (13 tools, 2 resources):
             </p>
-            <p>
-              <span className="font-semibold text-[#111827]">Resources:</span>{" "}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs">
-                nemo://financial-summary
-              </code>
-              ,{" "}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs">
-                nemo://preferences
-              </code>
-            </p>
-          </div>
-        </section>
 
-        {/* Tech Stack */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-bold tracking-tight">Tech Stack</h2>
-          <div className="divide-y divide-[#E5E7EB] overflow-hidden rounded-2xl bg-[#F5F5F7]">
-            {TECH_STACK.map((row) => (
-              <div
-                key={row.layer}
-                className="flex flex-col gap-1 px-5 py-3.5 text-[13px] sm:flex-row sm:items-center sm:justify-between"
-              >
-                <span className="font-semibold text-[#111827]">
-                  {row.layer}
-                </span>
-                <span className="text-[#4B5563] sm:text-right">
-                  {row.stack}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+            <McpSnippetBlock />
+          </section>
+
+          {/* Notifications */}
+          <section id="notifications" className="scroll-mt-10 space-y-3">
+            <h2 className="text-xl font-semibold tracking-tight text-[#111827]">
+              Notifications
+            </h2>
+            <p className="text-[14px] leading-relaxed text-[#4B5563]">
+              Manage budget reminders, goal reminders, spending alerts, monthly
+              summaries, and Smart AI Insights (linked to the mascot thinking
+              cloud) from Settings.
+            </p>
+          </section>
+
+          {/* Tech Stack */}
+          <section id="tech-stack" className="scroll-mt-10 space-y-3">
+            <h2 className="text-xl font-semibold tracking-tight text-[#111827]">
+              Tech Stack
+            </h2>
+            <div className="divide-y divide-[#E5E7EB] overflow-hidden rounded-xl border border-[#E5E7EB]">
+              {TECH_STACK.map((row) => (
+                <div
+                  key={row.layer}
+                  className="flex flex-col gap-1 px-4 py-3 text-[13px] sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <span className="font-medium text-[#111827]">
+                    {row.layer}
+                  </span>
+                  <span className="text-[#4B5563] sm:text-right">
+                    {row.stack}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Security */}
+          <section id="security" className="scroll-mt-10 space-y-3 pb-6">
+            <h2 className="text-xl font-semibold tracking-tight text-[#111827]">
+              Security
+            </h2>
+            <p className="text-[14px] leading-relaxed text-[#4B5563]">
+              MCP API keys are shown once at creation and stored as SHA-256
+              hashes. All finance, memory, and conversation records are strictly
+              scoped per authenticated Better Auth user, and revoking a key
+              disconnects external clients immediately.
+            </p>
+          </section>
+        </article>
       </div>
     </main>
   );

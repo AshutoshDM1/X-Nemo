@@ -11,6 +11,7 @@ export const aiTextRequestSchema = z
     prompt: z.string().trim().min(1, "Prompt must not be empty").optional(),
     messages: z.array(z.unknown()).min(1, "Messages must not be empty").optional(),
     conversationId: z.string().uuid("Invalid conversation ID").optional(),
+    mode: z.enum(["chat", "voice"]).optional(),
     instructions: z.string().trim().min(1).optional(),
     maxOutputTokens: z.number().int().positive().max(16384).optional(),
     temperature: z.number().min(0).max(2).optional(),
@@ -25,3 +26,12 @@ export const aiTextRequestSchema = z
   });
 
 export type AiTextRequestInput = z.infer<typeof aiTextRequestSchema>;
+
+export const aiSpeakRequestSchema = z.object({
+  text: z.string().trim().min(1, "Text must not be empty").max(2000),
+  voice: z
+    .enum(["alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"])
+    .optional(),
+});
+
+export type AiSpeakRequestInput = z.infer<typeof aiSpeakRequestSchema>;

@@ -1,3 +1,4 @@
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import { Button, Chip, Spinner } from "heroui-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
@@ -15,9 +16,19 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
-import { Check, FileText, Logout, Mic, MicOff, Pen } from "reicon-react-native";
+import {
+  Check,
+  FileText,
+  Logout,
+  Mic,
+  MicOff,
+  Pen,
+  VolumeHigh,
+  VolumeSlash,
+} from "reicon-react-native";
 import { ScrollingWaveform } from "@/components/audio/scrolling-waveform";
 import { Mascot, type MascotState } from "@/components/mascot";
+import { sliceWordsByProgress, synthesizeSpeech } from "@/modules/dashboard/api/ai-chat";
 import { getCurrencySymbol } from "@/modules/transactions/utils/formatters";
 import { extractOnboardingFromVoice, type OnboardingPayload } from "../api/finance.api";
 import { useHandsFreeVoice } from "../hooks/use-hands-free-voice";
@@ -49,8 +60,10 @@ const NEXT_QUESTION_BY_KEY: Record<string, string> = {
   currentSavings: "How much do you currently have in savings? Saying zero or none is totally fine.",
   monthlyExpenses:
     "What are your main monthly expenses, like rent or groceries? You can say none if you don't have any.",
-  financialGoals:
-    "What's your main financial goal right now? You can say none if you're just exploring.",
+  overallMonthlyBudget: "What overall monthly spending budget would you like to aim for?",
+  existingDebt: "Do you have any existing debt or loans? You can say none.",
+  savingsGoal:
+    "Would you like to set a first savings goal with a target amount, like an emergency fund? You can say none.",
   financialChallenges:
     "Do you face any challenges managing your finances? You can say none if everything feels smooth.",
 };
@@ -59,6 +72,10 @@ function getFirstMissingQuestion(payload: OnboardingPayload, includeCurrency: bo
   const expenses = payload.monthlyExpenses ?? {};
   const hasExpenses = Object.values(expenses).some((v) => typeof v === "number" && v > 0);
   const hasIncome = Boolean(payload.monthlyIncome && payload.monthlyIncome > 0);
+  const hasBudget = Boolean(payload.overallMonthlyBudget && payload.overallMonthlyBudget > 0);
+  const hasGoal = Boolean(
+    payload.initialSavingsGoal?.title && payload.initialSavingsGoal.targetAmount > 0,
+  );
   const checks: Array<[string, boolean]> = [
     ["ageRange", Boolean(payload.ageRange)],
     ["employmentStatus", Boolean(payload.employmentStatus)],
@@ -69,7 +86,9 @@ function getFirstMissingQuestion(payload: OnboardingPayload, includeCurrency: bo
     ["payFrequency", Boolean(payload.payFrequency && hasIncome)],
     ["currentSavings", typeof payload.currentSavings === "number" && payload.currentSavings > 0],
     ["monthlyExpenses", hasExpenses],
-    ["financialGoals", Boolean(payload.financialGoals && payload.financialGoals.length > 0)],
+    ["overallMonthlyBudget", hasBudget],
+    ["existingDebt", typeof payload.existingDebt === "number" && payload.existingDebt > 0],
+    ["savingsGoal", hasGoal],
     [
       "financialChallenges",
       Boolean(payload.financialChallenges && payload.financialChallenges.length > 0),
@@ -305,9 +324,152 @@ export function VoiceOnboardingView({
   const stageRef = useRef(stage);
   const isSetupCompleteRef = useRef(false);
   const hasAnnouncedCompletionRef = useRef(false);
+  const playerRef = useRef<AudioPlayer | null>(null);
+  const statusSubRef = useRef<{ remove: () => void } | null>(null);
+  const speakRequestIdRef = useRef(0);
+  const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSpeakingRef = useRef(false);
+  const lastSpokenVersionRef = useRef(-1);
+  const [isTtsEnabled, setIsTtsEnabled] = useState(true);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isMicCoolingDown, setIsMicCoolingDown] = useState(false);
+  const [spokenProgress, setSpokenProgress] = useState(1);
+  const revealTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const clearRevealTimer = useCallback(() => {
+    if (revealTimerRef.current) {
+      clearInterval(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
+  }, []);
+
+  const releasePlayer = useCallback(() => {
+    statusSubRef.current?.remove();
+    statusSubRef.current = null;
+    if (playerRef.current) {
+      try {
+        playerRef.current.pause();
+        playerRef.current.remove();
+      } catch {
+        // Ignore teardown errors
+      }
+      playerRef.current = null;
+    }
+  }, []);
+
+  const finishSpeakingWithCooldown = useCallback(() => {
+    clearRevealTimer();
+    setSpokenProgress(1);
+    setIsSpeaking(false);
+    isSpeakingRef.current = false;
+    setIsMicCoolingDown(true);
+    if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+    cooldownTimerRef.current = setTimeout(() => {
+      setIsMicCoolingDown(false);
+    }, 350);
+  }, [clearRevealTimer]);
+
+  const stopSpeaking = useCallback(() => {
+    speakRequestIdRef.current += 1;
+    releasePlayer();
+    finishSpeakingWithCooldown();
+  }, [finishSpeakingWithCooldown, releasePlayer]);
+
+  useEffect(() => {
+    return () => {
+      speakRequestIdRef.current += 1;
+      clearRevealTimer();
+      if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+      releasePlayer();
+    };
+  }, [clearRevealTimer, releasePlayer]);
+
   useEffect(() => {
     stageRef.current = stage;
   }, [stage]);
+
+  // Speak each new Nemo message aloud using OpenAI neural TTS when enabled
+  useEffect(() => {
+    if (!isTtsEnabled || !nemoReply.trim()) return;
+    if (lastSpokenVersionRef.current === replyVersion) return;
+
+    lastSpokenVersionRef.current = replyVersion;
+    const requestId = ++speakRequestIdRef.current;
+    releasePlayer();
+    clearRevealTimer();
+    isSpeakingRef.current = true;
+    setIsSpeaking(true);
+    setSpokenProgress(0);
+
+    void (async () => {
+      try {
+        const capped = nemoReply.slice(0, 450);
+        const { audioBase64, mediaType } = await synthesizeSpeech(capped);
+        if (requestId !== speakRequestIdRef.current) return;
+
+        await setAudioModeAsync({
+          allowsRecording: false,
+          playsInSilentMode: true,
+        });
+
+        const player = createAudioPlayer({
+          uri: `data:${mediaType};base64,${audioBase64}`,
+        });
+        playerRef.current = player;
+
+        const startedAt = Date.now();
+        const estimatedDurationMs = Math.max(1200, (capped.length / 14.5) * 1000);
+        let sawNativeDuration = false;
+
+        revealTimerRef.current = setInterval(() => {
+          if (requestId !== speakRequestIdRef.current) {
+            clearRevealTimer();
+            return;
+          }
+          if (sawNativeDuration) return;
+          const elapsed = Date.now() - startedAt;
+          setSpokenProgress(Math.min(0.96, elapsed / estimatedDurationMs));
+        }, 120);
+
+        statusSubRef.current = player.addListener("playbackStatusUpdate", (playbackStatus) => {
+          if (requestId !== speakRequestIdRef.current) return;
+          if (playbackStatus.duration && playbackStatus.duration > 0) {
+            sawNativeDuration = true;
+            const ratio = Math.min(
+              1,
+              Math.max(0, playbackStatus.currentTime / playbackStatus.duration),
+            );
+            setSpokenProgress(ratio);
+          }
+          if (playbackStatus.didJustFinish) {
+            releasePlayer();
+            finishSpeakingWithCooldown();
+          }
+        });
+
+        player.play();
+      } catch (err) {
+        if (requestId !== speakRequestIdRef.current) return;
+        console.warn("Voice setup TTS failed:", err);
+        releasePlayer();
+        finishSpeakingWithCooldown();
+      }
+    })();
+  }, [
+    clearRevealTimer,
+    finishSpeakingWithCooldown,
+    isTtsEnabled,
+    nemoReply,
+    releasePlayer,
+    replyVersion,
+  ]);
+
+  const handleToggleTts = useCallback(() => {
+    if (isTtsEnabled) {
+      stopSpeaking();
+    }
+    setIsTtsEnabled((prev) => !prev);
+  }, [isTtsEnabled, stopSpeaking]);
 
   const handleAdvanceToMicGuide = useCallback(() => {
     setStage("intro_mic_guide");
@@ -323,8 +485,8 @@ export function VoiceOnboardingView({
 
   const handleTranscript = useCallback(
     async (transcript: string) => {
-      // Hard guard: once all 11/11 fields are captured, never call the AI again.
-      if (isSetupCompleteRef.current) return;
+      // Hard guard: never call AI while speaking or after all 11/11 fields are captured.
+      if (isSpeakingRef.current || isSetupCompleteRef.current) return;
 
       setLastTranscript(transcript);
 
@@ -372,6 +534,9 @@ export function VoiceOnboardingView({
         if (typeof result.extractedFields.currentSavings === "number") {
           nextNoneFields.add("currentSavings");
         }
+        if (typeof result.extractedFields.existingDebt === "number") {
+          nextNoneFields.add("existingDebt");
+        }
         if (Array.isArray(result.noneFields) && result.noneFields.length > 0) {
           for (const field of result.noneFields) {
             nextNoneFields.add(field);
@@ -385,6 +550,12 @@ export function VoiceOnboardingView({
           typeof fieldsToApply.currentSavings !== "number"
         ) {
           fieldsToApply.currentSavings = 0;
+        }
+        if (
+          result.noneFields?.includes("existingDebt") &&
+          typeof fieldsToApply.existingDebt !== "number"
+        ) {
+          fieldsToApply.existingDebt = 0;
         }
         await onApplyExtracted(fieldsToApply);
         setNemoReply(result.replyText);
@@ -418,11 +589,12 @@ export function VoiceOnboardingView({
     retryListening,
     submitCurrentChunk,
   } = useHandsFreeVoice({
-    enabled: micEnabled,
+    enabled: micEnabled && !isSpeaking && !isMicCoolingDown,
     onTranscript: handleTranscript,
   });
 
   const mascotState: MascotState = useMemo(() => {
+    if (isSpeaking) return "speaking";
     if (stage === "intro_greet") return "happy";
     if (stage === "intro_mic_guide" && !micEnabled) return replyPulse ? "speaking" : "happy";
     if (isReadyToFinish && isPaused) return "happy";
@@ -432,9 +604,10 @@ export function VoiceOnboardingView({
     if (replyPulse) return isReadyToFinish ? "happy" : "speaking";
     if (status === "speech_detected" || status === "listening") return "listening";
     return "idle";
-  }, [isExtracting, isPaused, isReadyToFinish, micEnabled, replyPulse, stage, status]);
+  }, [isExtracting, isPaused, isReadyToFinish, isSpeaking, micEnabled, replyPulse, stage, status]);
 
   const statusLabel = useMemo(() => {
+    if (isSpeaking) return "Nemo is speaking...";
     if (!micEnabled) return "Tap to talk";
     if (isPaused) return "Paused · Tap to resume";
     if (status === "error") return "Mic error · Tap to retry";
@@ -442,9 +615,13 @@ export function VoiceOnboardingView({
     if (status === "speech_detected") return "Listening";
     if (status === "listening") return "Listening";
     return "Ready";
-  }, [isExtracting, isPaused, micEnabled, status]);
+  }, [isExtracting, isPaused, isSpeaking, micEnabled, status]);
 
   const handleMicButtonPress = useCallback(() => {
+    if (isSpeaking) {
+      stopSpeaking();
+      return;
+    }
     if (!micEnabled) {
       setMicEnabled(true);
       return;
@@ -454,7 +631,7 @@ export function VoiceOnboardingView({
       return;
     }
     togglePause();
-  }, [micEnabled, retryListening, status, togglePause]);
+  }, [isSpeaking, micEnabled, retryListening, status, stopSpeaking, togglePause]);
 
   const checklistItems = useMemo(() => {
     const currency = currencyExplicitlyCaptured ? currentPayload.currency || "USD" : null;
@@ -464,15 +641,22 @@ export function VoiceOnboardingView({
       ([, amount]) => typeof amount === "number" && amount > 0,
     );
     const totalExpenses = expenseEntries.reduce((sum, [, amount]) => sum + (amount ?? 0), 0);
-    const goals = currentPayload.financialGoals ?? [];
     const challenges = currentPayload.financialChallenges ?? [];
+    const overallBudget = currentPayload.overallMonthlyBudget ?? 0;
+    const initialGoal = currentPayload.initialSavingsGoal ?? null;
 
     const resolvedSet = new Set(resolvedNoneFields);
     const savingsCaptured =
       typeof currentPayload.currentSavings === "number" &&
       (currentPayload.currentSavings > 0 || resolvedSet.has("currentSavings"));
+    const debtCaptured =
+      typeof currentPayload.existingDebt === "number" &&
+      (currentPayload.existingDebt > 0 || resolvedSet.has("existingDebt"));
     const expensesNone = resolvedSet.has("monthlyExpenses") && totalExpenses === 0;
-    const goalsNone = resolvedSet.has("financialGoals") && goals.length === 0;
+    const goalCaptured = Boolean(
+      (initialGoal && initialGoal.title && initialGoal.targetAmount > 0) ||
+        resolvedSet.has("savingsGoal"),
+    );
     const challengesNone = resolvedSet.has("financialChallenges") && challenges.length === 0;
     const occupationNone = resolvedSet.has("occupation") && !currentPayload.occupation;
 
@@ -546,10 +730,29 @@ export function VoiceOnboardingView({
         captured: totalExpenses > 0 || expensesNone,
       },
       {
-        key: "financialGoals",
-        label: "Financial Goals",
-        value: goals.length > 0 ? goals.join(", ") : goalsNone ? "None" : null,
-        captured: goals.length > 0 || goalsNone,
+        key: "overallMonthlyBudget",
+        label: "Monthly Budget",
+        value: overallBudget > 0 ? `${currencySymbol}${overallBudget.toLocaleString()}/mo` : null,
+        captured: overallBudget > 0,
+      },
+      {
+        key: "existingDebt",
+        label: "Existing Debt",
+        value: debtCaptured
+          ? `${currencySymbol}${(currentPayload.existingDebt ?? 0).toLocaleString()}`
+          : null,
+        captured: debtCaptured,
+      },
+      {
+        key: "savingsGoal",
+        label: "Savings Goal",
+        value:
+          initialGoal && initialGoal.title && initialGoal.targetAmount > 0
+            ? `${initialGoal.title} · ${currencySymbol}${initialGoal.targetAmount.toLocaleString()}`
+            : resolvedSet.has("savingsGoal")
+              ? "None"
+              : null,
+        captured: goalCaptured,
       },
       {
         key: "financialChallenges",
@@ -642,16 +845,36 @@ export function VoiceOnboardingView({
 
         <View className="flex-row items-center gap-2">
           <Button
+            isIconOnly
             variant="secondary"
             size="sm"
-            onPress={onSwitchToManual}
-            className="h-9 rounded-full bg-[#F3F4F6] px-3.5"
+            onPress={handleToggleTts}
+            accessibilityLabel={isTtsEnabled ? "Mute Nemo voice" : "Unmute Nemo voice"}
+            className="h-9 w-9 rounded-full bg-[#F3F4F6]"
           >
-            <Pen size={13} color="#111827" />
-            <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
-              Manual
-            </Button.Label>
+            {isTtsEnabled ? (
+              <VolumeHigh size={16} color="#111827" />
+            ) : (
+              <VolumeSlash size={16} color="#6B7280" />
+            )}
           </Button>
+
+          {!isEditMode ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onPress={() => {
+                stopSpeaking();
+                onSwitchToManual();
+              }}
+              className="h-9 rounded-full bg-[#F3F4F6] px-3.5"
+            >
+              <Pen size={13} color="#111827" />
+              <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
+                Manual
+              </Button.Label>
+            </Button>
+          ) : null}
 
           <Pressable
             onPress={() => setMenuOpen(true)}
@@ -707,9 +930,25 @@ export function VoiceOnboardingView({
               }}
               className="w-48 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white py-1.5"
             >
+              {isEditMode ? (
+                <Pressable
+                  onPress={() => {
+                    setMenuOpen(false);
+                    stopSpeaking();
+                    onSwitchToManual();
+                  }}
+                  className="flex-row items-center gap-2.5 px-4 py-3 active:bg-[#F3F4F6]"
+                >
+                  <Pen size={15} color="#111827" />
+                  <Text className="font-sans text-[14px] font-semibold text-[#111827]">
+                    Manual Setup
+                  </Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => {
                   setMenuOpen(false);
+                  stopSpeaking();
                   void onLogout();
                 }}
                 className="flex-row items-center gap-2.5 px-4 py-3 active:bg-[#FEE2E2]/50"
@@ -784,7 +1023,7 @@ export function VoiceOnboardingView({
                   >
                     {!micEnabled ? (
                       <Mic size={16} color="#FFFFFF" />
-                    ) : isExtracting || status === "processing" ? null : isPaused ? (
+                    ) : isSpeaking || isExtracting || status === "processing" ? null : isPaused ? (
                       <MicOff size={15} color="#6B7280" />
                     ) : status === "error" ? (
                       <Mic size={15} color="#DC2626" />
@@ -813,10 +1052,21 @@ export function VoiceOnboardingView({
                   </Button>
                 </View>
 
-                {micEnabled &&
-                !isPaused &&
-                !isExtracting &&
-                (status === "listening" || status === "speech_detected") ? (
+                {isSpeaking ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onPress={stopSpeaking}
+                    className="h-11 rounded-full bg-[#111827] px-5"
+                  >
+                    <Button.Label className="font-sans text-[13px] font-semibold text-white">
+                      Stop
+                    </Button.Label>
+                  </Button>
+                ) : micEnabled &&
+                  !isPaused &&
+                  !isExtracting &&
+                  (status === "listening" || status === "speech_detected") ? (
                   <View className="relative">
                     <SpotlightPulse active={stage === "intro_mic_guide"} />
                     <Button
@@ -859,7 +1109,11 @@ export function VoiceOnboardingView({
               exiting={FadeOutUp.duration(150)}
               className="font-sans text-[15px] font-semibold leading-6 text-[#111827]"
             >
-              {nemoReply}
+              {isTtsEnabled && (isSpeaking || lastSpokenVersionRef.current !== replyVersion)
+                ? lastSpokenVersionRef.current !== replyVersion
+                  ? "..."
+                  : sliceWordsByProgress(nemoReply, spokenProgress) || "..."
+                : nemoReply}
             </Animated.Text>
           )}
           {lastTranscript ? (

@@ -184,6 +184,7 @@ export async function streamNemoChat(
   params: {
     messages: ChatMessageItem[];
     conversationId?: string | null;
+    mode?: "chat" | "voice";
     signal?: AbortSignal;
   } & StreamChatCallbacks,
 ): Promise<void> {
@@ -200,6 +201,7 @@ export async function streamNemoChat(
     signal: params.signal,
     body: JSON.stringify({
       ...(params.conversationId ? { conversationId: params.conversationId } : {}),
+      ...(params.mode ? { mode: params.mode } : {}),
       messages: params.messages.map((message) => ({
         role: message.role,
         content: message.text,
@@ -345,4 +347,52 @@ export async function transcribeVoiceAudio(uri: string): Promise<{ text: string 
 
     xhr.send(formData);
   });
+}
+
+export async function synthesizeSpeech(
+  text: string,
+  voice?:
+    | "alloy"
+    | "ash"
+    | "ballad"
+    | "coral"
+    | "echo"
+    | "fable"
+    | "nova"
+    | "onyx"
+    | "sage"
+    | "shimmer",
+): Promise<{ audioBase64: string; mediaType: string }> {
+  const baseUrl = getApiBaseUrl();
+  const headers = await buildApiHeaders({ "Content-Type": "application/json" });
+
+  const response = await fetch(`${baseUrl}/api/v1/ai/speak`, {
+    method: "POST",
+    headers,
+    credentials: Platform.OS === "web" ? "include" : "omit",
+    body: JSON.stringify({ text, ...(voice ? { voice } : {}) }),
+  });
+
+  const raw = await response.text();
+  const data = raw ? (JSON.parse(raw) as unknown) : null;
+  if (!response.ok) {
+    const errObj = data as { error?: { message?: string }; message?: string } | null;
+    throw new Error(
+      errObj?.error?.message ?? errObj?.message ?? `Speech synthesis failed (${response.status})`,
+    );
+  }
+  return data as { audioBase64: string; mediaType: string };
+}
+
+/**
+ * Slices text cleanly on word boundaries according to normalized TTS playback progress (0..1).
+ */
+export function sliceWordsByProgress(text: string, progress: number): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  if (progress >= 0.99) return trimmed;
+  if (progress <= 0) return "";
+  const words = trimmed.split(/\s+/);
+  const visibleCount = Math.max(1, Math.ceil(words.length * progress));
+  return words.slice(0, visibleCount).join(" ");
 }

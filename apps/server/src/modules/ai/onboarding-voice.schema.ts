@@ -14,7 +14,8 @@ export const VOICE_OPTIONAL_NONE_FIELDS = [
   "occupation",
   "currentSavings",
   "monthlyExpenses",
-  "financialGoals",
+  "existingDebt",
+  "savingsGoal",
   "financialChallenges",
 ] as const;
 
@@ -40,6 +41,14 @@ export const onboardingVoiceRequestSchema = z.object({
       otherCommitments: z.number().optional(),
       financialGoals: z.array(z.string()).optional(),
       financialChallenges: z.array(z.string()).optional(),
+      overallMonthlyBudget: z.number().min(0).optional(),
+      initialSavingsGoal: z
+        .object({
+          title: z.string(),
+          targetAmount: z.number().positive(),
+        })
+        .nullable()
+        .optional(),
     })
     .optional(),
 });
@@ -96,10 +105,24 @@ export const onboardingVoiceExtractionSchema = z.object({
     .array(z.string())
     .nullable()
     .describe("Financial challenges mentioned, mapped to concise labels when possible."),
+  overallMonthlyBudget: z
+    .number()
+    .positive()
+    .nullable()
+    .describe(
+      "Overall monthly spending budget limit stated by the user (required field, must be > 0).",
+    ),
+  initialSavingsGoal: z
+    .object({
+      title: z.string().trim().min(1).max(120),
+      targetAmount: z.number().positive(),
+    })
+    .nullable()
+    .describe("Concrete savings goal (name + target amount) if mentioned, else null."),
   explicitlyNoneFields: z
     .array(z.enum(VOICE_OPTIONAL_NONE_FIELDS))
     .describe(
-      "Include a field ONLY when the user explicitly states they have none, zero, skip, or no challenges/goals/expenses/occupation for it (e.g. 'I don't face any challenges' -> ['financialChallenges'], 'no expenses' -> ['monthlyExpenses']). Never include fields the user has not answered yet, and never include required fields like ageRange, currency, or monthlyIncome.",
+      "Include a field ONLY when the user explicitly states they have none, zero, skip, or no challenges/debt/savings goal/expenses/occupation for it. Never include required fields like ageRange, currency, monthlyIncome, or overallMonthlyBudget.",
     ),
   replyText: z
     .string()

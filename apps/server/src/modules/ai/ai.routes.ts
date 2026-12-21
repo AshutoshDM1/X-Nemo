@@ -6,10 +6,11 @@ import {
   generateTextHandler,
   getAiHealth,
   onboardingVoiceHandler,
+  speakHandler,
   streamChatHandler,
   transcribeAudioHandler,
 } from "./ai.controller.js";
-import { aiTextRequestSchema } from "./ai.schema.js";
+import { aiSpeakRequestSchema, aiTextRequestSchema } from "./ai.schema.js";
 import { onboardingVoiceRequestSchema } from "./onboarding-voice.schema.js";
 
 const audioUpload = multer({
@@ -31,3 +32,4 @@ aiRouter.post(
   validateBody(onboardingVoiceRequestSchema),
   onboardingVoiceHandler,
 );
+aiRouter.post("/speak", requireAuth, validateBody(aiSpeakRequestSchema), speakHandler);

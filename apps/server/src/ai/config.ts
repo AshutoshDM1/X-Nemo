@@ -14,6 +14,10 @@ export const AI_MODEL_FALLBACK_CHAIN = [
 
 export const DEFAULT_TRANSCRIPTION_MODEL_ID = "openai/whisper-1" as const;
 
+export const DEFAULT_SPEECH_MODEL_ID = "elevenlabs/eleven-flash-v2.5" as const;
+
+export const DEFAULT_SPEECH_VOICE = "EXAVITQu4vr4xnSDxMaL" as const;
+
 export const AI_PROVIDER_NAME = "vercel-ai-gateway" as const;
 
 /**

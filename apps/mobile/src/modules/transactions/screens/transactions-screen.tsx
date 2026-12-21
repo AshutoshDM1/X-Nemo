@@ -111,7 +111,7 @@ export function TransactionsScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top"]}>
       <ScrollView
         className="flex-1 px-5"
-        contentContainerStyle={{ gap: 18, paddingTop: 8, paddingBottom: 108 }}
+        contentContainerStyle={{ gap: 18, paddingTop: 8, paddingBottom: 164 }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refreshAll} />}
       >

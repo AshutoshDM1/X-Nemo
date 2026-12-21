@@ -175,7 +175,7 @@ export function SettingsScreen() {
 
       <ScrollView
         className="flex-1 px-5"
-        contentContainerStyle={{ gap: 16, paddingTop: 8, paddingBottom: 108 }}
+        contentContainerStyle={{ gap: 16, paddingTop: 8, paddingBottom: 164 }}
         showsVerticalScrollIndicator={false}
       >
         {statusNote ? (

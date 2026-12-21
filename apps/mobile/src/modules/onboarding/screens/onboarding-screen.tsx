@@ -23,6 +23,7 @@ import type {
   AdditionalIncomeSource,
   ExpenseCategoryKey,
   FinancialProfile,
+  InitialSavingsGoal,
   MonthlyExpensesMap,
   OnboardingPayload,
 } from "../api/finance.api";
@@ -241,6 +242,8 @@ function OnboardingForm({
   const [financialChallenges, setFinancialChallenges] = useState<string[]>(
     profile?.financialChallenges ?? [],
   );
+  const [overallMonthlyBudget, setOverallMonthlyBudget] = useState<number | null>(null);
+  const [initialSavingsGoal, setInitialSavingsGoal] = useState<InitialSavingsGoal | null>(null);
 
   const totalMonthlyExpenses = useMemo(
     () =>
@@ -273,6 +276,10 @@ function OnboardingForm({
       otherCommitments: parseAmount(otherCommitmentsText),
       financialGoals,
       financialChallenges,
+      ...(typeof overallMonthlyBudget === "number" && overallMonthlyBudget > 0
+        ? { overallMonthlyBudget }
+        : {}),
+      ...(initialSavingsGoal ? { initialSavingsGoal } : {}),
       onboardingStep: nextStep,
     };
   };
@@ -385,6 +392,12 @@ function OnboardingForm({
     setExpenseInputs(nextExpenseInputs);
     setFinancialGoals(nextGoals);
     setFinancialChallenges(nextChallenges);
+    if (typeof extracted.overallMonthlyBudget === "number" && extracted.overallMonthlyBudget > 0) {
+      setOverallMonthlyBudget(extracted.overallMonthlyBudget);
+    }
+    if (extracted.initialSavingsGoal && extracted.initialSavingsGoal.targetAmount > 0) {
+      setInitialSavingsGoal(extracted.initialSavingsGoal);
+    }
 
     const monthlyExpenses: MonthlyExpensesMap = {};
     for (const { key } of EXPENSE_CATEGORIES) {

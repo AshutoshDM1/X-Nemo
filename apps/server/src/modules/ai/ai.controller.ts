@@ -2,12 +2,13 @@ import type { Request, Response } from "express";
 import { AppError } from "../../middleware/error-handler.js";
 import { getAuthSession } from "../../middleware/require-auth.js";
 import { getValidatedBody } from "../../middleware/validate.js";
-import type { AiTextRequestInput } from "./ai.schema.js";
+import type { AiSpeakRequestInput, AiTextRequestInput } from "./ai.schema.js";
 import {
   extractVoiceOnboarding,
   generateAiText,
   getAiStatus,
   streamAiChat,
+  synthesizeSpeech,
   transcribeAudioBuffer,
 } from "./ai.service.js";
 import type { OnboardingVoiceRequestInput } from "./onboarding-voice.schema.js";
@@ -42,5 +43,12 @@ export async function onboardingVoiceHandler(req: Request, res: Response): Promi
   getAuthSession(req);
   const input = getValidatedBody<OnboardingVoiceRequestInput>(req);
   const result = await extractVoiceOnboarding(input);
+  res.json(result);
+}
+
+export async function speakHandler(req: Request, res: Response): Promise<void> {
+  getAuthSession(req);
+  const input = getValidatedBody<AiSpeakRequestInput>(req);
+  const result = await synthesizeSpeech(input);
   res.json(result);
 }

@@ -205,7 +205,12 @@ export async function completeOnboarding(
       }
     }
 
-    if (totalEstimatedExpenses > 0) {
+    const targetOverallBudget =
+      typeof input.overallMonthlyBudget === "number" && input.overallMonthlyBudget > 0
+        ? input.overallMonthlyBudget
+        : totalEstimatedExpenses;
+
+    if (targetOverallBudget > 0) {
       const [existingOverallBudget] = await tx
         .select()
         .from(budgets)
@@ -215,7 +220,33 @@ export async function completeOnboarding(
         await tx.insert(budgets).values({
           userId,
           category: "overall",
-          monthlyLimit: totalEstimatedExpenses,
+          monthlyLimit: targetOverallBudget,
+        });
+      } else if (typeof input.overallMonthlyBudget === "number" && input.overallMonthlyBudget > 0) {
+        await tx
+          .update(budgets)
+          .set({ monthlyLimit: input.overallMonthlyBudget, updatedAt: new Date() })
+          .where(eq(budgets.id, existingOverallBudget.id));
+      }
+    }
+
+    if (input.initialSavingsGoal && input.initialSavingsGoal.targetAmount > 0) {
+      const goalTitle = input.initialSavingsGoal.title.trim();
+      const [existingGoal] = await tx
+        .select({ id: savingsGoals.id })
+        .from(savingsGoals)
+        .where(and(eq(savingsGoals.userId, userId), eq(savingsGoals.title, goalTitle)));
+
+      if (!existingGoal) {
+        const parsedDate = input.initialSavingsGoal.targetDate
+          ? new Date(input.initialSavingsGoal.targetDate)
+          : null;
+        await tx.insert(savingsGoals).values({
+          userId,
+          title: goalTitle,
+          targetAmount: input.initialSavingsGoal.targetAmount,
+          currentAmount: 0,
+          targetDate: parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null,
         });
       }
     }

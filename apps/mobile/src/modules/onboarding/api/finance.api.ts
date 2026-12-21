@@ -42,9 +42,18 @@ export type FinancialProfile = {
   updatedAt: string;
 };
 
+export type InitialSavingsGoal = {
+  title: string;
+  targetAmount: number;
+  targetDate?: string;
+};
+
 export type OnboardingPayload = Partial<
   Omit<FinancialProfile, "id" | "userId" | "createdAt" | "updatedAt" | "onboardingCompleted">
->;
+> & {
+  overallMonthlyBudget?: number;
+  initialSavingsGoal?: InitialSavingsGoal | null;
+};
 
 export async function getFinancialProfile(): Promise<FinancialProfile> {
   const data = await apiJson<{ profile: FinancialProfile }>("/api/v1/finance/profile");

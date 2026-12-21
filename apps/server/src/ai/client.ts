@@ -2,6 +2,7 @@ import { createGateway, generateText } from "ai";
 import {
   AI_MODEL_FALLBACK_CHAIN,
   DEFAULT_AI_MODEL_ID,
+  DEFAULT_SPEECH_MODEL_ID,
   DEFAULT_TRANSCRIPTION_MODEL_ID,
   getAiGatewayApiKey,
 } from "./config.js";
@@ -82,4 +83,12 @@ export async function generateTextWithFallback<T extends Omit<GenerateTextParams
 export function getTranscriptionModel() {
   getAiGatewayApiKey();
   return aiGateway.transcription(DEFAULT_TRANSCRIPTION_MODEL_ID);
+}
+
+/**
+ * Returns the neural TTS speech model instance (openai/gpt-4o-mini-tts) via AI Gateway.
+ */
+export function getSpeechModel() {
+  getAiGatewayApiKey();
+  return aiGateway.speech(DEFAULT_SPEECH_MODEL_ID);
 }

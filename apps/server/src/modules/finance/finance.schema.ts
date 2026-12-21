@@ -41,7 +41,17 @@ export const updateOnboardingSchema = financialProfileFieldsSchema.extend({
   onboardingStep: z.number().int().min(1).max(5).optional(),
 });
 
-export const completeOnboardingSchema = financialProfileFieldsSchema;
+export const completeOnboardingSchema = financialProfileFieldsSchema.extend({
+  overallMonthlyBudget: z.number().positive().optional(),
+  initialSavingsGoal: z
+    .object({
+      title: z.string().trim().min(1).max(120),
+      targetAmount: z.number().positive(),
+      targetDate: z.string().optional(),
+    })
+    .nullable()
+    .optional(),
+});
 
 export const updateProfileSchema = financialProfileFieldsSchema.extend({
   onboardingCompleted: z.boolean().optional(),

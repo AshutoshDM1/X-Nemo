@@ -1,13 +1,15 @@
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Spinner, Surface, useToast } from "heroui-native";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Mic, MicOff, Xmark } from "reicon-react-native";
+import { Mic, MicOff, VolumeHigh, VolumeSlash, Xmark } from "reicon-react-native";
 import { Mascot, type MascotState } from "@/components/mascot";
 import { useAuth } from "@/modules/auth";
 import { useHandsFreeVoice } from "@/modules/onboarding/hooks/use-hands-free-voice";
+import { sliceWordsByProgress, synthesizeSpeech } from "../api/ai-chat";
 import { MarkdownText } from "../components/markdown-text";
 import { ToolExecutionCard } from "../components/tool-execution-card";
 import { useNemoChat } from "../hooks/use-nemo-chat";
@@ -57,6 +59,16 @@ function VoiceWaveBars({ audioLevel, active }: { audioLevel: number; active: boo
   );
 }
 
+function stripMarkdownForSpeech(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")
+    .replace(/[*_~#>]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function VoiceChatScreen() {
   const router = useRouter();
   const { conversationId } = useLocalSearchParams<{ conversationId?: string }>();
@@ -74,9 +86,72 @@ export function VoiceChatScreen() {
     respondToSelection,
     respondToAmountInput,
     respondToQuickTransaction,
-  } = useNemoChat(Boolean(user));
+  } = useNemoChat(Boolean(user), { mode: "voice" });
   const { toast } = useToast();
   const lastShownErrorRef = useRef<string | null>(null);
+  const lastSpokenMessageIdRef = useRef<string | null>(null);
+  const playerRef = useRef<AudioPlayer | null>(null);
+  const statusSubRef = useRef<{ remove: () => void } | null>(null);
+  const speakRequestIdRef = useRef(0);
+  const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSpeakingRef = useRef(false);
+  const [isTtsEnabled, setIsTtsEnabled] = useState(true);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isMicCoolingDown, setIsMicCoolingDown] = useState(false);
+  const [spokenProgress, setSpokenProgress] = useState(1);
+  const revealTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const clearRevealTimer = useCallback(() => {
+    if (revealTimerRef.current) {
+      clearInterval(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    isSpeakingRef.current = isSpeaking;
+  }, [isSpeaking]);
+
+  const finishSpeakingWithCooldown = useCallback(() => {
+    clearRevealTimer();
+    setSpokenProgress(1);
+    setIsSpeaking(false);
+    isSpeakingRef.current = false;
+    setIsMicCoolingDown(true);
+    if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+    cooldownTimerRef.current = setTimeout(() => {
+      setIsMicCoolingDown(false);
+    }, 350);
+  }, [clearRevealTimer]);
+
+  const releasePlayer = useCallback(() => {
+    statusSubRef.current?.remove();
+    statusSubRef.current = null;
+    if (playerRef.current) {
+      try {
+        playerRef.current.pause();
+        playerRef.current.remove();
+      } catch {
+        // Ignore teardown errors
+      }
+      playerRef.current = null;
+    }
+  }, []);
+
+  const stopSpeaking = useCallback(() => {
+    speakRequestIdRef.current += 1;
+    releasePlayer();
+    finishSpeakingWithCooldown();
+  }, [finishSpeakingWithCooldown, releasePlayer]);
+
+  useEffect(() => {
+    return () => {
+      speakRequestIdRef.current += 1;
+      clearRevealTimer();
+      if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+      releasePlayer();
+    };
+  }, [clearRevealTimer, releasePlayer]);
 
   useEffect(() => {
     if (typeof conversationId === "string" && conversationId.trim()) {
@@ -86,7 +161,7 @@ export function VoiceChatScreen() {
 
   const handleTranscript = useCallback(
     async (transcript: string) => {
-      if (!transcript.trim() || isStreaming || hasRunningTool) return;
+      if (isSpeakingRef.current || !transcript.trim() || isStreaming || hasRunningTool) return;
       await sendMessage(transcript);
     },
     [hasRunningTool, isStreaming, sendMessage],
@@ -105,7 +180,7 @@ export function VoiceChatScreen() {
     retryListening,
     submitCurrentChunk,
   } = useHandsFreeVoice({
-    enabled: !isBusy,
+    enabled: !isBusy && !isSpeaking && !isMicCoolingDown,
     onTranscript: handleTranscript,
   });
 
@@ -118,12 +193,95 @@ export function VoiceChatScreen() {
     [messages],
   );
 
+  // Speak each completed assistant reply using OpenAI neural TTS via /api/v1/ai/speak
+  useEffect(() => {
+    if (!isTtsEnabled || isBusy || !latestAssistantMessage) return;
+    const rawText = latestAssistantMessage.text.trim();
+    if (!rawText) return;
+    if (lastSpokenMessageIdRef.current === latestAssistantMessage.id) return;
+
+    const spoken = stripMarkdownForSpeech(rawText);
+    if (!spoken) return;
+
+    lastSpokenMessageIdRef.current = latestAssistantMessage.id;
+    const requestId = ++speakRequestIdRef.current;
+    releasePlayer();
+    clearRevealTimer();
+    isSpeakingRef.current = true;
+    setIsSpeaking(true);
+    setSpokenProgress(0);
+
+    void (async () => {
+      try {
+        // Cap spoken text strictly to Nemo's concise reply (never tools/cards/markdown)
+        const capped = spoken.slice(0, 450);
+        const { audioBase64, mediaType } = await synthesizeSpeech(capped);
+        if (requestId !== speakRequestIdRef.current) return;
+
+        await setAudioModeAsync({
+          allowsRecording: false,
+          playsInSilentMode: true,
+        });
+
+        const player = createAudioPlayer({
+          uri: `data:${mediaType};base64,${audioBase64}`,
+        });
+        playerRef.current = player;
+
+        const startedAt = Date.now();
+        const estimatedDurationMs = Math.max(1200, (capped.length / 14.5) * 1000);
+        let sawNativeDuration = false;
+
+        revealTimerRef.current = setInterval(() => {
+          if (requestId !== speakRequestIdRef.current) {
+            clearRevealTimer();
+            return;
+          }
+          if (sawNativeDuration) return;
+          const elapsed = Date.now() - startedAt;
+          setSpokenProgress(Math.min(0.96, elapsed / estimatedDurationMs));
+        }, 120);
+
+        statusSubRef.current = player.addListener("playbackStatusUpdate", (playbackStatus) => {
+          if (requestId !== speakRequestIdRef.current) return;
+          if (playbackStatus.duration && playbackStatus.duration > 0) {
+            sawNativeDuration = true;
+            const ratio = Math.min(
+              1,
+              Math.max(0, playbackStatus.currentTime / playbackStatus.duration),
+            );
+            setSpokenProgress(ratio);
+          }
+          if (playbackStatus.didJustFinish) {
+            releasePlayer();
+            finishSpeakingWithCooldown();
+          }
+        });
+
+        player.play();
+      } catch (err) {
+        if (requestId !== speakRequestIdRef.current) return;
+        console.warn("Neural TTS playback failed:", err);
+        releasePlayer();
+        finishSpeakingWithCooldown();
+      }
+    })();
+  }, [
+    clearRevealTimer,
+    finishSpeakingWithCooldown,
+    isBusy,
+    isTtsEnabled,
+    latestAssistantMessage,
+    releasePlayer,
+  ]);
+
   const isRunningTools = Boolean(
     latestAssistantMessage?.toolSteps?.some((step) => step.status === "running"),
   );
 
   const mascotState: MascotState = useMemo(() => {
     if (error || status === "error") return "error";
+    if (isSpeaking) return "speaking";
     if (isBusy) {
       if (isRunningTools) return "working";
       if (latestAssistantMessage?.text.trim()) return "speaking";
@@ -133,9 +291,10 @@ export function VoiceChatScreen() {
     if (status === "processing") return "thinking";
     if (status === "speech_detected" || status === "listening") return "listening";
     return "idle";
-  }, [error, isBusy, isPaused, isRunningTools, latestAssistantMessage?.text, status]);
+  }, [error, isBusy, isPaused, isRunningTools, isSpeaking, latestAssistantMessage?.text, status]);
 
   const statusLabel = useMemo(() => {
+    if (isSpeaking) return "Nemo is speaking...";
     if (isBusy) {
       return isRunningTools ? "Nemo is working..." : "Nemo is replying...";
     }
@@ -144,15 +303,27 @@ export function VoiceChatScreen() {
     if (status === "processing") return "Transcribing...";
     if (status === "speech_detected" || status === "listening") return "Listening";
     return "Ready";
-  }, [isBusy, isPaused, isRunningTools, status]);
+  }, [isBusy, isPaused, isRunningTools, isSpeaking, status]);
 
-  const assistantText =
+  const hasMessageText = Boolean(latestAssistantMessage?.text.trim());
+  const isAwaitingSpeech =
+    isTtsEnabled && hasMessageText && lastSpokenMessageIdRef.current !== latestAssistantMessage?.id;
+  const isSyncingCaption =
+    isTtsEnabled && (isSpeaking || isAwaitingSpeech || (isBusy && hasMessageText));
+
+  const rawAssistantText =
     latestAssistantMessage?.text.trim() ||
     (isBusy && !isRunningTools
       ? "Thinking..."
       : !latestUserMessage
         ? "Hi! Speak your question and tap Send whenever you're ready."
         : "");
+
+  const assistantText = isSyncingCaption
+    ? isBusy || isAwaitingSpeech
+      ? "Thinking..."
+      : sliceWordsByProgress(rawAssistantText, spokenProgress) || "..."
+    : rawAssistantText;
 
   const hasTools = Boolean(
     latestAssistantMessage?.toolSteps && latestAssistantMessage.toolSteps.length > 0,
@@ -180,11 +351,19 @@ export function VoiceChatScreen() {
   }, [error, toast, voiceError]);
 
   const handleClose = () => {
+    stopSpeaking();
     if (router.canGoBack()) {
       router.back();
       return;
     }
     router.replace("/(tabs)/ai" as Href);
+  };
+
+  const handleToggleTts = () => {
+    if (isTtsEnabled) {
+      stopSpeaking();
+    }
+    setIsTtsEnabled((prev) => !prev);
   };
 
   return (
@@ -195,90 +374,107 @@ export function VoiceChatScreen() {
           Nemo Voice
         </Text>
 
-        <Button
-          isIconOnly
-          variant="secondary"
-          size="sm"
-          onPress={handleClose}
-          accessibilityLabel="Close voice mode"
-          className="h-10 w-10 rounded-full bg-[#F3F4F6]"
-        >
-          <Xmark size={18} color="#111827" />
-        </Button>
+        <View className="flex-row items-center gap-2">
+          <Button
+            isIconOnly
+            variant="secondary"
+            size="sm"
+            onPress={handleToggleTts}
+            accessibilityLabel={isTtsEnabled ? "Mute Nemo voice" : "Unmute Nemo voice"}
+            className="h-10 w-10 rounded-full bg-[#F3F4F6]"
+          >
+            {isTtsEnabled ? (
+              <VolumeHigh size={18} color="#111827" />
+            ) : (
+              <VolumeSlash size={18} color="#6B7280" />
+            )}
+          </Button>
+
+          <Button
+            isIconOnly
+            variant="primary"
+            size="sm"
+            onPress={handleClose}
+            accessibilityLabel="Close voice mode"
+            className="h-10 w-10 rounded-full bg-[#111827]"
+          >
+            <Xmark size={18} color="#FFFFFF" />
+          </Button>
+        </View>
       </View>
 
-      <ScrollView
-        className="flex-1 px-5"
-        contentContainerStyle={{
-          flexGrow: 1,
-          justifyContent: "center",
-          gap: 18,
-          paddingBottom: 24,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Centered Mascot & Controls */}
-        <View className="items-center justify-center">
-          <Mascot size={210} state={mascotState} audioLevel={audioLevel} interactive={false} />
+      {/* Fixed Mascot & Controls Stage — zero layout shift */}
+      <View className="items-center justify-center px-5 pt-2 pb-4">
+        <Mascot size={184} state={mascotState} audioLevel={audioLevel} interactive={false} />
 
-          <View className="mt-4 flex-row items-center gap-2.5">
+        <View className="mt-4 flex-row items-center gap-2.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onPress={status === "error" ? retryListening : togglePause}
+            isDisabled={status === "processing" || isBusy}
+            className={`h-11 rounded-full px-4 ${
+              isPaused ? "bg-[#F3F4F6]" : "border border-[#E5E7EB] bg-[#F5F5F7]"
+            }`}
+          >
+            {isSpeaking ? null : status === "processing" || isBusy ? (
+              <Spinner size="sm" color="#111827" />
+            ) : isPaused ? (
+              <MicOff size={15} color="#6B7280" />
+            ) : status === "error" ? (
+              <Mic size={15} color="#DC2626" />
+            ) : (
+              <>
+                <View className="h-3 w-3 rounded-[3px] bg-[#EF4444]" />
+                <VoiceWaveBars
+                  audioLevel={audioLevel}
+                  active={status === "speech_detected" || audioLevel > 0.08}
+                />
+              </>
+            )}
+            <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
+              {statusLabel}
+            </Button.Label>
+          </Button>
+
+          {isSpeaking ? (
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
-              onPress={status === "error" ? retryListening : togglePause}
-              isDisabled={status === "processing" || isBusy}
-              className={`h-11 rounded-full px-4 ${
-                isPaused ? "bg-[#F3F4F6]" : "border border-[#E5E7EB] bg-[#F5F5F7]"
-              }`}
+              onPress={stopSpeaking}
+              className="h-11 rounded-full bg-[#111827] px-5"
             >
-              {status === "processing" || isBusy ? (
-                <Spinner size="sm" color="#111827" />
-              ) : isPaused ? (
-                <MicOff size={15} color="#6B7280" />
-              ) : status === "error" ? (
-                <Mic size={15} color="#DC2626" />
-              ) : (
-                <>
-                  <View className="h-3 w-3 rounded-[3px] bg-[#EF4444]" />
-                  <VoiceWaveBars
-                    audioLevel={audioLevel}
-                    active={status === "speech_detected" || audioLevel > 0.08}
-                  />
-                </>
-              )}
-              <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
-                {statusLabel}
+              <Button.Label className="font-sans text-[13px] font-semibold text-white">
+                Stop
               </Button.Label>
             </Button>
-
-            {isBusy ? (
-              <Button
-                variant="primary"
-                size="sm"
-                onPress={stopStreaming}
-                className="h-11 rounded-full bg-[#111827] px-5"
-              >
-                <Button.Label className="font-sans text-[13px] font-semibold text-white">
-                  Stop
-                </Button.Label>
-              </Button>
-            ) : !isPaused && (status === "listening" || status === "speech_detected") ? (
-              <Button
-                variant="primary"
-                size="sm"
-                onPress={() => void submitCurrentChunk()}
-                className="h-11 rounded-full bg-[#111827] px-5"
-              >
-                <Button.Label className="font-sans text-[13px] font-semibold text-white">
-                  Send
-                </Button.Label>
-              </Button>
-            ) : null}
-          </View>
+          ) : isBusy ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onPress={stopStreaming}
+              className="h-11 rounded-full bg-[#111827] px-5"
+            >
+              <Button.Label className="font-sans text-[13px] font-semibold text-white">
+                Stop
+              </Button.Label>
+            </Button>
+          ) : !isPaused && (status === "listening" || status === "speech_detected") ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onPress={() => void submitCurrentChunk()}
+              className="h-11 rounded-full bg-[#111827] px-5"
+            >
+              <Button.Label className="font-sans text-[13px] font-semibold text-white">
+                Send
+              </Button.Label>
+            </Button>
+          ) : null}
         </View>
 
         {canRetryAi ? (
-          <View className="items-center">
+          <View className="mt-3 items-center">
             <Button
               variant="primary"
               size="sm"
@@ -291,8 +487,14 @@ export function VoiceChatScreen() {
             </Button>
           </View>
         ) : null}
+      </View>
 
-        {/* Current Turn Response Card (HeroUI Surface, no scrollback) */}
+      {/* Inline Scrollable Response & Tools Section */}
+      <ScrollView
+        className="flex-1 px-5"
+        contentContainerStyle={{ paddingBottom: 28, gap: 12 }}
+        showsVerticalScrollIndicator={false}
+      >
         <Surface
           variant="default"
           style={{ shadowOpacity: 0, elevation: 0 }}

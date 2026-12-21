@@ -228,7 +228,8 @@ function upsertToolStep(
   return existing.map((step, i) => (i === idx ? { ...step, ...nextStep } : step));
 }
 
-export function useNemoChat(isAuthenticated: boolean) {
+export function useNemoChat(isAuthenticated: boolean, options?: { mode?: "chat" | "voice" }) {
+  const chatMode = options?.mode;
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -371,6 +372,7 @@ export function useNemoChat(isAuthenticated: boolean) {
         await streamNemoChat({
           messages: historyMessages.slice(-MAX_CHAT_HISTORY_WINDOW),
           conversationId: targetConversationId,
+          mode: chatMode,
           signal: controller.signal,
           onStepStart: () => {
             resetInactivityTimer();
@@ -544,7 +546,7 @@ export function useNemoChat(isAuthenticated: boolean) {
         setIsStreaming(false);
       }
     },
-    [activeConversationId, isAuthenticated, refreshConversations],
+    [activeConversationId, chatMode, isAuthenticated, refreshConversations],
   );
 
   const sendMessage = useCallback(

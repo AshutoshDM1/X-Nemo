@@ -102,12 +102,28 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
         return;
       }
 
-      if (!isMountedRef.current || isProcessingRef.current) return;
+      if (
+        !isMountedRef.current ||
+        isProcessingRef.current ||
+        !enabledRef.current ||
+        isPausedRef.current
+      ) {
+        return;
+      }
 
       await setAudioModeAsync({
         allowsRecording: true,
         playsInSilentMode: true,
       });
+
+      if (
+        !isMountedRef.current ||
+        isProcessingRef.current ||
+        !enabledRef.current ||
+        isPausedRef.current
+      ) {
+        return;
+      }
 
       if (recorder.isRecording) {
         await recorder.stop().catch(() => {});
@@ -125,7 +141,12 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
         }
       }
 
-      if (!isMountedRef.current) {
+      if (
+        !isMountedRef.current ||
+        isProcessingRef.current ||
+        !enabledRef.current ||
+        isPausedRef.current
+      ) {
         await recorder.stop().catch(() => {});
         return;
       }

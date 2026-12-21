@@ -1,5 +1,6 @@
 import {
   convertToModelMessages,
+  generateSpeech,
   type ModelMessage,
   modelMessageSchema,
   Output,
@@ -21,9 +22,11 @@ import {
   createNotificationTools,
   createUserTools,
   DEFAULT_AI_MODEL_ID,
+  DEFAULT_SPEECH_VOICE,
   generateTextWithFallback,
   getDefaultModel,
   getFallbackModelIds,
+  getSpeechModel,
   getTranscriptionModel,
   isAiGatewayConfigured,
   isTavilyConfigured,
@@ -34,7 +37,7 @@ import { enqueueMemoryExtraction } from "../../queues/memory.queue.js";
 import { appendConversationMessage } from "../conversations/conversations.service.js";
 import { getFinanceSummary, getOrCreateFinancialProfile } from "../finance/finance.service.js";
 import { buildUserMemoryContext } from "../memory/memory.service.js";
-import type { AiTextRequestInput } from "./ai.schema.js";
+import type { AiSpeakRequestInput, AiTextRequestInput } from "./ai.schema.js";
 import {
   type OnboardingVoiceRequestInput,
   onboardingVoiceExtractionSchema,
@@ -205,13 +208,32 @@ async function buildGenerationOptions(input: AiTextRequestInput, userId?: string
     "- For normal replies without another interactive card, ALWAYS call `suggestQuickReplies` with 2 concise follow-up pills.",
   ].join("\n");
 
+  const isVoiceMode = input.mode === "voice";
+  const voiceModeRules = isVoiceMode
+    ? [
+        "",
+        "VOICE MODE PERSONALITY & RESPONSE RULE (CRITICAL — ONLY FOR NEMO VOICE):",
+        "- Your text will be spoken aloud directly to the user with ElevenLabs TTS. Reply in 1–2 short, lively, natural spoken sentences (max ~35 words).",
+        "- PERSONALITY: Sound warm, upbeat, playful, and like a witty money-savvy best friend — cheerful energy without being cringe or over-the-top.",
+        "- LIGHT HUMOR: Drop a quick, clever one-liner or playful nudge when it fits naturally (e.g., gently teasing a late-night snack run or celebrating a savings win).",
+        "- GEN Z SPRINKLE (5–10% MAX): Occasionally weave in one light, natural phrase when the vibe fits (e.g., 'lowkey', 'no cap', 'vibe check', 'Slay', 'highkey', 'main character energy') — never force slang into every reply, and keep money advice clear and trustworthy.",
+        "- Never joke about serious stress or debt; stay encouraging and supportive when the user is worried.",
+        "- NEVER use markdown, bullet lists, numbered lists, tables, emojis, or URLs.",
+        "- NEVER narrate tool calls, tool names, or internal steps — give only the concise spoken answer.",
+        "- Do NOT list follow-up suggestions in text.",
+      ].join("\n")
+    : "";
+
+  const resolvedMaxTokens =
+    input.maxOutputTokens !== undefined ? input.maxOutputTokens : isVoiceMode ? 220 : undefined;
+
   return {
     model,
     ...promptTarget,
     tools,
     stopWhen: stepCountIs(8),
-    instructions: `${input.instructions ?? DEFAULT_NEMO_INSTRUCTIONS}\nToday's date is ${todayIso}.${personalizationHint}${memoryResult.contextText}${financialContext}${strictUiRules}`,
-    ...(input.maxOutputTokens !== undefined ? { maxOutputTokens: input.maxOutputTokens } : {}),
+    instructions: `${input.instructions ?? DEFAULT_NEMO_INSTRUCTIONS}\nToday's date is ${todayIso}.${personalizationHint}${memoryResult.contextText}${financialContext}${strictUiRules}${voiceModeRules}`,
+    ...(resolvedMaxTokens !== undefined ? { maxOutputTokens: resolvedMaxTokens } : {}),
     ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
   };
 }
@@ -341,6 +363,31 @@ export async function transcribeAudioBuffer(audio: Buffer): Promise<{
   };
 }
 
+export async function synthesizeSpeech(input: AiSpeakRequestInput): Promise<{
+  audioBase64: string;
+  mediaType: string;
+}> {
+  if (!isAiGatewayConfigured()) {
+    throw new AppError(
+      503,
+      "AI_UNAVAILABLE",
+      "AI Gateway is not configured on the server for text-to-speech.",
+    );
+  }
+
+  const result = await generateSpeech({
+    model: getSpeechModel(),
+    text: input.text,
+    voice: input.voice ?? DEFAULT_SPEECH_VOICE,
+    outputFormat: "mp3",
+  });
+
+  return {
+    audioBase64: result.audio.base64,
+    mediaType: result.audio.mediaType || "audio/mpeg",
+  };
+}
+
 function getVoiceChecklistStatus(
   profile: Record<string, unknown>,
   resolvedFields: string[],
@@ -353,9 +400,22 @@ function getVoiceChecklistStatus(
       ? (profile.monthlyExpenses as Record<string, unknown>)
       : {};
   const hasExpenses = Object.values(expenses).some((v) => typeof v === "number" && v > 0);
-  const goals = Array.isArray(profile.financialGoals) ? profile.financialGoals : [];
   const challenges = Array.isArray(profile.financialChallenges) ? profile.financialChallenges : [];
   const currentSavings = profile.currentSavings;
+  const existingDebt = profile.existingDebt;
+  const overallBudget =
+    typeof profile.overallMonthlyBudget === "number" ? profile.overallMonthlyBudget : 0;
+  const initialGoal = profile.initialSavingsGoal as
+    | { title?: unknown; targetAmount?: unknown }
+    | null
+    | undefined;
+  const hasSavingsGoal = Boolean(
+    initialGoal &&
+      typeof initialGoal.title === "string" &&
+      initialGoal.title.trim().length > 0 &&
+      typeof initialGoal.targetAmount === "number" &&
+      initialGoal.targetAmount > 0,
+  );
 
   const checks: Array<[string, boolean]> = [
     ["ageRange", typeof profile.ageRange === "string" && profile.ageRange.length > 0],
@@ -383,7 +443,12 @@ function getVoiceChecklistStatus(
       typeof currentSavings === "number" && (currentSavings > 0 || resolved.has("currentSavings")),
     ],
     ["monthlyExpenses", hasExpenses || resolved.has("monthlyExpenses")],
-    ["financialGoals", goals.length > 0 || resolved.has("financialGoals")],
+    ["overallMonthlyBudget", overallBudget > 0],
+    [
+      "existingDebt",
+      typeof existingDebt === "number" && (existingDebt > 0 || resolved.has("existingDebt")),
+    ],
+    ["savingsGoal", hasSavingsGoal || resolved.has("savingsGoal")],
     ["financialChallenges", challenges.length > 0 || resolved.has("financialChallenges")],
   ];
 
@@ -406,32 +471,42 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
   const beforeStatus = getVoiceChecklistStatus(currentProfileRecord, resolvedFields);
 
   const prompt = [
-    "You are Nemo, a friendly personal finance onboarding assistant.",
-    "The user is speaking naturally to fill out their financial profile. Extract ONLY the fields explicitly stated or clearly implied in the latest transcript.",
-    "Return null for any field not mentioned in this transcript. Do not guess, invent, or hallucinate numbers or labels.",
+    "You are Nemo, a friendly, smart personal finance onboarding assistant.",
+    "Extract ALL fields explicitly stated OR clearly implied in the latest transcript. Return null for anything not mentioned or implied. Never hallucinate numbers or labels.",
     "If the transcript looks like background noise or a speech-to-text hallucination (e.g. 'post them in the comments', 'thanks for watching', 'subscribe'), extract nothing, leave explicitlyNoneFields empty, and politely re-ask the next missing question.",
-    `EXACT UI CHECKLIST SYNC (SOURCE OF TRUTH): ${beforeStatus.capturedKeys.length}/11 fields are currently complete.`,
+    `EXACT UI CHECKLIST SYNC (SOURCE OF TRUTH): ${beforeStatus.capturedKeys.length}/13 fields are currently complete.`,
     `Already completed fields (DO NOT re-ask ANY of these): ${JSON.stringify(beforeStatus.capturedKeys)}`,
     `Remaining missing fields in EXACT order: ${JSON.stringify(beforeStatus.missingKeys)}`,
-    "STRICT ONE-QUESTION-AT-A-TIME RULE (CRITICAL): Ask for EXACTLY ONE single field per turn — NEVER combine two or three fields in one sentence. After applying anything newly extracted from the latest transcript, pick the FIRST still-missing field from `Remaining missing fields` and ask ONE short, natural question for ONLY that field.",
-    "IMPORTANT FOR monthlyExpenses: ANY single expense category (e.g. transportation, groceries, rent, utilities) marks `monthlyExpenses` as 100% COMPLETE. Do NOT ask follow-up questions for additional expense categories like housing once any expense is captured — move straight to the next missing field!",
-    "Field definitions:",
-    "1. ageRange (ask for exact age: 'How old are you?' — do NOT list age brackets. Map their spoken age number to the matching bracket: under 25 -> '18-24', 25-34 -> '25-34', 35-44 -> '35-44', 45-54 -> '45-54', 55 or older -> '55+') — REQUIRED",
-    "2. employmentStatus (e.g. 'What's your current employment status?') — REQUIRED",
-    "3. occupation (e.g. 'What do you do for work? You can say none if not applicable.') — optional, 'none'/skip allowed",
-    "4. currency (e.g. 'Which currency do you mainly use, like INR, USD, or EUR?') — REQUIRED if currency is missing or null",
-    "5. monthlyIncome (e.g. 'Roughly what's your monthly income?') — REQUIRED (must be a number)",
-    "6. primaryIncomeSource (e.g. 'What's your main source of income — salary, freelance, business, or something else?') — REQUIRED",
-    "7. payFrequency (e.g. 'How often do you get paid — monthly, bi-weekly, weekly, or annually?') — REQUIRED",
-    "8. currentSavings (e.g. 'How much do you currently have in savings? Saying zero or none is totally fine.') — 0/'none' allowed",
-    "9. monthlyExpenses (e.g. 'What are your main monthly expenses, like rent or groceries? You can say none if you don't have any.') — 'none'/skip allowed",
-    "10. financialGoals (e.g. 'What's your main financial goal right now? You can say none if you're just exploring.') — 'none'/skip allowed",
-    "11. financialChallenges (e.g. 'Do you face any challenges managing your finances? You can say none if everything feels smooth.') — 'none'/skip allowed",
-    "NEGATIVE / NONE / SKIP RULE (ANTI-HALLUCINATION — CRITICAL): Add a field to `explicitlyNoneFields` ONLY if the user EXPLICITLY answered that field as none/nothing/zero/skip in the LATEST transcript (e.g. 'I don't face any challenges' -> ['financialChallenges']). NEVER mark an unasked field as none! Never include `ageRange`, `currency`, or `monthlyIncome` in `explicitlyNoneFields`.",
-    "For currency, map spoken currency names or symbols to ISO codes: rupees/INR/₹ -> INR, dollars/USD/$ -> USD, euros/EUR/€ -> EUR, pounds/GBP/£ -> GBP, Canadian dollars/CAD -> CAD, Australian dollars/AUD -> AUD.",
-    "For financialGoals, prefer matching these labels when applicable: 'Build savings', 'Reduce unnecessary spending', 'Manage monthly expenses', 'Reduce debt', 'Save for a major purchase', 'Improve overall financial wellness'.",
-    "For financialChallenges, extract ONLY real money difficulties the user actually stated, mapping to these labels when applicable: 'Difficulty saving money', 'Spending more than planned', 'Not knowing how to allocate a paycheck', 'Difficulty managing expenses', 'Not having a clear financial plan'. If they say they have no challenges, return `financialChallenges: null` and include `'financialChallenges'` in `explicitlyNoneFields`.",
-    "If ALL 11 fields are now complete after this transcript, set isCompleteSuggestion=true and set replyText to: 'All profile details are captured! Tap Continue below to finish setup (or Upload PDF to import a bank statement).'",
+    "SMART AUTO-DERIVATION RULES (CRITICAL — DO NOT RE-ASK IMPLIED FIELDS):",
+    "- 'software engineer' / 'developer' / 'manager' / 'analyst' / 'employee' / 'salaried' -> infer employmentStatus='Employed', occupation=<role>, primaryIncomeSource='Salary'.",
+    "- 'freelancer' / 'freelance <role>' -> infer employmentStatus='Freelancer', occupation=<role>, primaryIncomeSource='Freelance'.",
+    "- 'business owner' / 'founder' / 'shop owner' / 'entrepreneur' -> infer employmentStatus='Self-Employed', primaryIncomeSource='Business'.",
+    "- 'student' / 'studying' -> infer employmentStatus='Student', occupation='Student'.",
+    "- 'retired' -> infer employmentStatus='Retired'.",
+    "- 'unemployed' / 'not working' -> infer employmentStatus='Unemployed'.",
+    "- '50k a month' / 'per month' / 'monthly' -> infer payFrequency='monthly' (also 'per week'->'weekly', 'every 2 weeks'/'bi-weekly'->'biweekly', 'per year'/'yearly'/'annual'->'annual').",
+    "- Currency words/symbols: rupees/INR/₹ -> 'INR', dollars/USD/$ -> 'USD', euros/EUR/€ -> 'EUR', pounds/GBP/£ -> 'GBP', CAD -> 'CAD', AUD -> 'AUD'.",
+    "- 'save 50,000 for emergency fund' / 'trip goal 30,000' -> infer initialSavingsGoal={ title: 'Emergency Fund', targetAmount: 50000 } AND financialGoals=['Build savings'].",
+    "- 'no debt' / 'debt free' / 'zero debt' -> set existingDebt=0 and add 'existingDebt' to explicitlyNoneFields.",
+    "- 'no savings' / 'zero savings' -> set currentSavings=0 and add 'currentSavings' to explicitlyNoneFields.",
+    "- IMPORTANT FOR monthlyExpenses: ANY single expense category (e.g. transportation, groceries, rent) marks `monthlyExpenses` as 100% COMPLETE. Never ask for additional expense categories once any expense is captured!",
+    "STRICT ONE-QUESTION-AT-A-TIME RULE: After extracting & auto-deriving everything from the latest transcript, pick the FIRST still-missing field from `Remaining missing fields` and ask ONE short, natural question for ONLY that field.",
+    "Field definitions (13 total):",
+    "1. ageRange (ask exact age: 'How old are you?' — never list brackets. Map number: <25->'18-24', 25-34->'25-34', 35-44->'35-44', 45-54->'45-54', 55+->'55+') — REQUIRED",
+    "2. employmentStatus — REQUIRED (auto-derive from role when possible)",
+    "3. occupation — optional ('none'/skip allowed)",
+    "4. currency — REQUIRED (auto-derive from spoken currency when possible)",
+    "5. monthlyIncome — REQUIRED (number > 0)",
+    "6. primaryIncomeSource — optional (auto-derive from job/employment when possible)",
+    "7. payFrequency — REQUIRED (auto-derive from 'a month'/'weekly'/etc.)",
+    "8. currentSavings — optional (0/'none' allowed)",
+    "9. monthlyExpenses — optional (any 1 category or 'none'/skip allowed)",
+    "10. overallMonthlyBudget (e.g. 'What overall monthly spending budget would you like to aim for?') — REQUIRED (must be a positive number > 0, NEVER skip or add to explicitlyNoneFields)",
+    "11. existingDebt (e.g. 'Do you have any existing debt or loans? You can say none.') — optional (0/'none' allowed)",
+    "12. savingsGoal (e.g. 'Would you like to set a first savings goal with a target amount, like an emergency fund? You can say none.') — optional ('none'/skip allowed)",
+    "13. financialChallenges (e.g. 'Do you face any challenges managing your finances? You can say none.') — optional ('none'/skip allowed)",
+    "NEGATIVE / NONE / SKIP RULE: Add a field to `explicitlyNoneFields` ONLY if the user EXPLICITLY answered that field as none/nothing/zero/skip in the LATEST transcript. Never mark an unasked field as none. Never include required fields (`ageRange`, `currency`, `monthlyIncome`, `overallMonthlyBudget`) in `explicitlyNoneFields`.",
+    "If ALL 13 fields are now complete after this transcript, set isCompleteSuggestion=true and set replyText to: 'All profile details are captured! Tap Continue below to finish setup (or Upload PDF to import a bank statement).'",
     `Current profile snapshot: ${JSON.stringify(currentProfileRecord)}`,
     `Already resolved as none/skipped: ${JSON.stringify(resolvedFields)}`,
     `Latest user transcript: "${input.transcript}"`,
@@ -461,7 +536,11 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
   } else if (noneFields.includes("currentSavings")) {
     extractedFields.currentSavings = 0;
   }
-  if (output.existingDebt !== null) extractedFields.existingDebt = output.existingDebt;
+  if (output.existingDebt !== null) {
+    extractedFields.existingDebt = output.existingDebt;
+  } else if (noneFields.includes("existingDebt")) {
+    extractedFields.existingDebt = 0;
+  }
   if (output.monthlyDebtRepayment !== null) {
     extractedFields.monthlyDebtRepayment = output.monthlyDebtRepayment;
   }
@@ -472,6 +551,12 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
   if (output.financialChallenges && output.financialChallenges.length > 0) {
     extractedFields.financialChallenges = output.financialChallenges;
   }
+  if (output.overallMonthlyBudget !== null && output.overallMonthlyBudget > 0) {
+    extractedFields.overallMonthlyBudget = output.overallMonthlyBudget;
+  }
+  if (output.initialSavingsGoal && output.initialSavingsGoal.targetAmount > 0) {
+    extractedFields.initialSavingsGoal = output.initialSavingsGoal;
+  }
 
   const expenseEntries = Object.entries(output.monthlyExpenses).filter(
     ([, val]) => typeof val === "number" && val >= 0,
@@ -480,7 +565,7 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
     extractedFields.monthlyExpenses = Object.fromEntries(expenseEntries);
   }
 
-  // Deterministic post-extraction sync so server response always matches the 11/11 UI checklist.
+  // Deterministic post-extraction sync so server response always matches the 13/13 UI checklist.
   const mergedProfile: Record<string, unknown> = {
     ...currentProfileRecord,
     ...extractedFields,
@@ -494,6 +579,7 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
       ...resolvedFields,
       ...noneFields,
       ...(typeof extractedFields.currentSavings === "number" ? ["currentSavings"] : []),
+      ...(typeof extractedFields.existingDebt === "number" ? ["existingDebt"] : []),
     ]),
   );
   const afterStatus = getVoiceChecklistStatus(mergedProfile, mergedResolved);

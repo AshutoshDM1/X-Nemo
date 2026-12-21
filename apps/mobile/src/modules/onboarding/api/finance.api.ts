@@ -79,6 +79,7 @@ export async function completeOnboarding(payload: OnboardingPayload): Promise<Fi
 
 export type VoiceOnboardingExtractionResponse = {
   extractedFields: OnboardingPayload;
+  noneFields?: string[];
   replyText: string;
   isCompleteSuggestion: boolean;
 };
@@ -86,9 +87,16 @@ export type VoiceOnboardingExtractionResponse = {
 export async function extractOnboardingFromVoice(
   transcript: string,
   currentProfile: OnboardingPayload,
+  explicitlyResolvedFields?: string[],
 ): Promise<VoiceOnboardingExtractionResponse> {
   return apiJson<VoiceOnboardingExtractionResponse>("/api/v1/ai/onboarding-voice", {
     method: "POST",
-    body: JSON.stringify({ transcript, currentProfile }),
+    body: JSON.stringify({
+      transcript,
+      currentProfile,
+      ...(explicitlyResolvedFields && explicitlyResolvedFields.length > 0
+        ? { explicitlyResolvedFields }
+        : {}),
+    }),
   });
 }

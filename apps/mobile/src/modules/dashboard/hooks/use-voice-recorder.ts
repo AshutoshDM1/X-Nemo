@@ -3,18 +3,33 @@ import {
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioRecorder,
+  useAudioRecorderState,
 } from "expo-audio";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Vibration } from "react-native";
 import { transcribeVoiceAudio } from "../api/ai-chat";
 
+function normalizeMeteringDb(db: number | undefined): number {
+  if (typeof db !== "number" || !Number.isFinite(db)) return 0;
+  return Math.max(0, Math.min(1, (db + 60) / 55));
+}
+
 export function useVoiceRecorder() {
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorder = useAudioRecorder({
+    ...RecordingPresets.HIGH_QUALITY,
+    isMeteringEnabled: true,
+  });
+  const recorderState = useAudioRecorderState(recorder, 75);
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [durationSec, setDurationSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const audioLevel = useMemo(
+    () => (isRecording ? normalizeMeteringDb(recorderState.metering) : 0),
+    [isRecording, recorderState.metering],
+  );
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -115,6 +130,7 @@ export function useVoiceRecorder() {
     isRecording,
     isTranscribing,
     durationSec,
+    audioLevel,
     voiceError: error,
     clearVoiceError: () => setError(null),
     startRecording,

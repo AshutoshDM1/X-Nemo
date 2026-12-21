@@ -6,8 +6,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, Plus } from "reicon-react-native";
 import { Mascot, type MascotState } from "@/components/mascot";
+import { TourCard } from "@/components/navigation/tour-coachmark";
 import { useAuth } from "@/modules/auth";
 import { useNotificationsStore } from "@/modules/notifications";
+import { useAppTourStore } from "@/modules/onboarding/store/app-tour.store";
 import { getCategoryBadge, getCurrencySymbol } from "@/modules/transactions/utils/formatters";
 import { useFinanceStore } from "../store/finance.store";
 
@@ -103,12 +105,17 @@ export function FinanceDashboardScreen() {
   const { user } = useAuth();
   const { summary, insights, isLoading, refreshSummary } = useFinanceStore();
   const { unreadCount, refreshNotifications } = useNotificationsStore();
+  const tourStep = useAppTourStore((s) => s.step);
+  const startIfFirstVisit = useAppTourStore((s) => s.startIfFirstVisit);
+  const setTourStep = useAppTourStore((s) => s.setStep);
+  const completeTour = useAppTourStore((s) => s.completeTour);
 
   useFocusEffect(
     useCallback(() => {
       void refreshSummary();
       void refreshNotifications();
-    }, [refreshNotifications, refreshSummary]),
+      void startIfFirstVisit();
+    }, [refreshNotifications, refreshSummary, startIfFirstVisit]),
   );
 
   const firstName = user?.name?.trim().split(/\s+/)[0] || "N";
@@ -675,6 +682,22 @@ export function FinanceDashboardScreen() {
           </View>
         )}
       </ScrollView>
+
+      {tourStep === "dashboard_overview" ? (
+        <View
+          pointerEvents="box-none"
+          style={{ position: "absolute", left: 16, right: 16, bottom: 112 }}
+        >
+          <TourCard
+            stepLabel="1 of 8"
+            title="Welcome to your Dashboard"
+            description="Track your monthly balance, income, spending breakdown, budgets, and savings goals all in one glance."
+            primaryLabel="Next"
+            onPrimaryPress={() => setTourStep("nav_overview")}
+            onSkipPress={() => void completeTour()}
+          />
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }

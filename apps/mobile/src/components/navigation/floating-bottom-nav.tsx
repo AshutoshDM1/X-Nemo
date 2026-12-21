@@ -11,7 +11,9 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChartBarTrendUp, Home, Settings, User } from "reicon-react-native";
 import { Mascot, type MascotState, useMascotStore } from "@/components/mascot";
+import { useAppTourStore } from "@/modules/onboarding/store/app-tour.store";
 import { getUserPreferences } from "@/modules/settings/api/user.api";
+import { TourCard, TourSpotlightRing, TourTooltip } from "./tour-coachmark";
 
 type TabBarProps = {
   state: {
@@ -53,6 +55,11 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
   const [thoughtIndex, setThoughtIndex] = useState(0);
   const thinkingCloudEnabled = useMascotStore((s) => s.thinkingCloudEnabled);
   const setThinkingCloudEnabled = useMascotStore((s) => s.setThinkingCloudEnabled);
+  const tourStep = useAppTourStore((s) => s.step);
+  const setTourStep = useAppTourStore((s) => s.setStep);
+  const completeTour = useAppTourStore((s) => s.completeTour);
+  const isNavTourActive =
+    tourStep === "nav_overview" || tourStep === "nav_settings" || tourStep === "nav_nemo_ai";
 
   useEffect(() => {
     let active = true;
@@ -96,6 +103,9 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
   const aiRoute = state.routes.find((r) => r.name === "ai");
 
   const handleOpenAi = () => {
+    if (tourStep === "nav_nemo_ai") {
+      setTourStep("ai_chat_overview");
+    }
     if (aiRoute && navigateToTab) {
       navigateToTab(aiRoute.key);
     } else {
@@ -109,8 +119,57 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
       style={{ position: "absolute", left: 0, right: 0, bottom: bottomOffset }}
       className="items-center px-6"
     >
+      {tourStep === "nav_overview" ? (
+        <View className="mb-3 w-full">
+          <TourCard
+            stepLabel="2 of 8"
+            title="Quick Navigation"
+            description="Jump between your Dashboard, Transactions, Profile, and Settings anytime using this bar."
+            primaryLabel="Next"
+            onPrimaryPress={() => setTourStep("nav_settings")}
+            onSkipPress={() => void completeTour()}
+          />
+        </View>
+      ) : tourStep === "nav_settings" ? (
+        <View className="mb-2 w-full items-center">
+          <View className="mb-1 w-full">
+            <TourCard
+              stepLabel="3 of 8"
+              title="Open Settings"
+              description="Tap the glowing Settings icon below to explore Nemo Memories and MCP Server."
+              primaryLabel="Go to Settings"
+              onPrimaryPress={() => {
+                setTourStep("settings_memories");
+                const settingsRoute = state.routes.find((r) => r.name === "settings");
+                if (settingsRoute && navigateToTab) {
+                  navigateToTab(settingsRoute.key);
+                } else {
+                  router.navigate("/settings");
+                }
+              }}
+              onSkipPress={() => void completeTour()}
+            />
+          </View>
+          <TourTooltip label="Tap Settings" align="right" arrowOffsetX={-12} />
+        </View>
+      ) : tourStep === "nav_nemo_ai" ? (
+        <View className="mb-2 w-full items-center">
+          <View className="mb-1 w-full">
+            <TourCard
+              stepLabel="6 of 8"
+              title="Open Nemo AI Chat"
+              description="Tap the glowing Nemo icon in the center below to start chatting or speaking with Nemo."
+              primaryLabel="Open AI Chat"
+              onPrimaryPress={handleOpenAi}
+              onSkipPress={() => void completeTour()}
+            />
+          </View>
+          <TourTooltip label="Tap Nemo" />
+        </View>
+      ) : null}
+
       {/* Mascot Thinking Cloud Bubble */}
-      {thinkingCloudEnabled ? (
+      {thinkingCloudEnabled && !isNavTourActive ? (
         <View
           pointerEvents="box-none"
           style={{ zIndex: 10, marginBottom: -7 }}
@@ -162,7 +221,11 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
         </View>
       ) : null}
 
-      <View className="h-[56px] flex-row items-center justify-center rounded-full bg-[#111827] px-3">
+      <View className="relative h-[56px] flex-row items-center justify-center rounded-full bg-[#111827] px-3">
+        <TourSpotlightRing
+          active={tourStep === "nav_overview"}
+          className="-inset-1.5 rounded-full border-2 border-[#0047FF]"
+        />
         <View className="relative flex-row items-center gap-2">
           <Animated.View
             pointerEvents="none"
@@ -183,8 +246,23 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
             if (!route) return null;
 
             const isFocused = currentRouteName === tab.name;
+            const isTabLocked =
+              (tourStep === "dashboard_overview" && !isFocused) ||
+              (tourStep === "nav_overview" && !isFocused) ||
+              (tourStep === "settings_memories" && !isFocused) ||
+              (tourStep === "settings_mcp" && !isFocused) ||
+              (tourStep === "nav_settings" && tab.name !== "settings") ||
+              (tourStep === "nav_nemo_ai" && tab.name !== "ai");
 
             const onPress = () => {
+              if (isTabLocked) return;
+              if (tab.name === "ai") {
+                handleOpenAi();
+                return;
+              }
+              if (tab.name === "settings" && tourStep === "nav_settings") {
+                setTourStep("settings_memories");
+              }
               if (!isFocused) {
                 if (navigateToTab) {
                   navigateToTab(route.key);
@@ -202,9 +280,13 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
                 key={tab.name}
                 onPress={onPress}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: isFocused }}
+                accessibilityState={{ selected: isFocused, disabled: isTabLocked }}
                 accessibilityLabel={tab.label}
-                style={{ width: TAB_BUTTON_SIZE, height: TAB_BUTTON_SIZE }}
+                style={{
+                  width: TAB_BUTTON_SIZE,
+                  height: TAB_BUTTON_SIZE,
+                  opacity: isTabLocked ? 0.35 : 1,
+                }}
                 className="items-center justify-center rounded-full active:opacity-75"
               >
                 {tab.name === "dashboard" ? (
@@ -212,17 +294,35 @@ export function FloatingBottomNav({ state, navigateToTab }: TabBarProps) {
                 ) : tab.name === "transactions" ? (
                   <ChartBarTrendUp size={20} color={iconColor} weight={weight} />
                 ) : tab.name === "ai" ? (
-                  <View pointerEvents="none">
-                    <Mascot
-                      size={32}
-                      state={thinkingCloudEnabled ? currentThought.state : "idle"}
-                      interactive={false}
+                  <View className="relative items-center justify-center">
+                    <TourSpotlightRing
+                      active={tourStep === "nav_nemo_ai"}
+                      className="-inset-2 rounded-full border-2 border-[#60A5FA]"
                     />
+                    <View pointerEvents="none">
+                      <Mascot
+                        size={32}
+                        state={
+                          tourStep === "nav_nemo_ai"
+                            ? "happy"
+                            : thinkingCloudEnabled
+                              ? currentThought.state
+                              : "idle"
+                        }
+                        interactive={false}
+                      />
+                    </View>
                   </View>
                 ) : tab.name === "profile" ? (
                   <User size={20} color={iconColor} weight={weight} />
                 ) : (
-                  <Settings size={20} color={iconColor} weight={weight} />
+                  <View className="relative items-center justify-center">
+                    <TourSpotlightRing
+                      active={tourStep === "nav_settings"}
+                      className="-inset-2 rounded-full border-2 border-[#60A5FA]"
+                    />
+                    <Settings size={20} color={iconColor} weight={weight} />
+                  </View>
                 )}
               </Pressable>
             );

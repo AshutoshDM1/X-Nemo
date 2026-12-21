@@ -1,6 +1,6 @@
 import { type Href, useFocusEffect, useRouter } from "expo-router";
 import { Button, Chip, Dialog, PressableFeedback, Spinner, Switch } from "heroui-native";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -15,9 +15,11 @@ import {
   Trash9,
 } from "reicon-react-native";
 import { useMascotStore } from "@/components/mascot";
+import { TourCard, TourSpotlightRing } from "@/components/navigation/tour-coachmark";
 import { syncScheduledReminders } from "@/lib/notifications";
 import { useFinanceStore } from "@/modules/finance";
 import { useOnboardingStore } from "@/modules/onboarding";
+import { useAppTourStore } from "@/modules/onboarding/store/app-tour.store";
 import {
   clearAllConversations,
   getUserPreferences,
@@ -40,6 +42,22 @@ export function SettingsScreen() {
   const { refreshSummary } = useFinanceStore();
   const { loadProfile } = useOnboardingStore();
   const setThinkingCloudEnabled = useMascotStore((s) => s.setThinkingCloudEnabled);
+  const tourStep = useAppTourStore((s) => s.step);
+  const setTourStep = useAppTourStore((s) => s.setStep);
+  const completeTour = useAppTourStore((s) => s.completeTour);
+  const resetTour = useAppTourStore((s) => s.resetTour);
+
+  const handleReplayTour = async () => {
+    await resetTour();
+    setTourStep("dashboard_overview");
+    router.replace("/dashboard");
+  };
+
+  useEffect(() => {
+    if (tourStep === "nav_settings") {
+      setTourStep("settings_memories");
+    }
+  }, [setTourStep, tourStep]);
 
   const [prefs, setPrefs] = useState<UserPreferences | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -348,58 +366,76 @@ export function SettingsScreen() {
                 />
               </View>
 
-              <PressableFeedback
-                onPress={() => router.push("/settings/memories" as Href)}
-                className="overflow-hidden rounded-2xl p-1"
-              >
-                <PressableFeedback.Highlight />
-                <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex-1 flex-row items-center gap-3.5">
-                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#F6C8FF]">
-                      <MemoCheck size={19} color="#111827" />
+              <View className="relative">
+                <TourSpotlightRing
+                  active={tourStep === "settings_memories"}
+                  className="-inset-1 rounded-2xl border-2 border-[#0047FF]"
+                />
+                <PressableFeedback
+                  onPress={() => {
+                    if (tourStep === "settings_memories" || tourStep === "settings_mcp") return;
+                    router.push("/settings/memories" as Href);
+                  }}
+                  className="overflow-hidden rounded-2xl p-1"
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="flex-row items-center justify-between gap-3">
+                    <View className="flex-1 flex-row items-center gap-3.5">
+                      <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#F6C8FF]">
+                        <MemoCheck size={19} color="#111827" />
+                      </View>
+                      <View className="flex-1">
+                        <Text className="font-sans text-[14px] font-semibold text-[#111827]">
+                          Nemo Memories
+                        </Text>
+                      </View>
                     </View>
-                    <View className="flex-1">
-                      <Text className="font-sans text-[14px] font-semibold text-[#111827]">
-                        Nemo Memories
-                      </Text>
-                    </View>
-                  </View>
-                  <ChevronRight size={16} color="#6B7280" />
-                </View>
-              </PressableFeedback>
-
-              <PressableFeedback
-                onPress={() => router.push("/settings/mcp" as Href)}
-                accessibilityRole="button"
-                accessibilityLabel="Configure MCP Server and API Keys"
-                className="overflow-hidden rounded-2xl p-1"
-              >
-                <PressableFeedback.Highlight />
-                <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex-1 flex-row items-center gap-3.5">
-                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#BFE3FF]">
-                      <Cpu size={19} color="#111827" />
-                    </View>
-                    <View className="flex-1">
-                      <Text className="font-sans text-[14px] font-semibold text-[#111827]">
-                        MCP Server & API Keys
-                      </Text>
-                    </View>
-                  </View>
-                  <View className="flex-row items-center gap-1.5">
-                    <Chip
-                      size="sm"
-                      variant="soft"
-                      className="rounded-full bg-[#111827] px-2.5 py-0.5"
-                    >
-                      <Chip.Label className="font-sans text-[11px] font-semibold text-white">
-                        API
-                      </Chip.Label>
-                    </Chip>
                     <ChevronRight size={16} color="#6B7280" />
                   </View>
-                </View>
-              </PressableFeedback>
+                </PressableFeedback>
+              </View>
+
+              <View className="relative">
+                <TourSpotlightRing
+                  active={tourStep === "settings_mcp"}
+                  className="-inset-1 rounded-2xl border-2 border-[#0047FF]"
+                />
+                <PressableFeedback
+                  onPress={() => {
+                    if (tourStep === "settings_memories" || tourStep === "settings_mcp") return;
+                    router.push("/settings/mcp" as Href);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Configure MCP Server and API Keys"
+                  className="overflow-hidden rounded-2xl p-1"
+                >
+                  <PressableFeedback.Highlight />
+                  <View className="flex-row items-center justify-between gap-3">
+                    <View className="flex-1 flex-row items-center gap-3.5">
+                      <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#BFE3FF]">
+                        <Cpu size={19} color="#111827" />
+                      </View>
+                      <View className="flex-1">
+                        <Text className="font-sans text-[14px] font-semibold text-[#111827]">
+                          MCP Server & API Keys
+                        </Text>
+                      </View>
+                    </View>
+                    <View className="flex-row items-center gap-1.5">
+                      <Chip
+                        size="sm"
+                        variant="soft"
+                        className="rounded-full bg-[#111827] px-2.5 py-0.5"
+                      >
+                        <Chip.Label className="font-sans text-[11px] font-semibold text-white">
+                          API
+                        </Chip.Label>
+                      </Chip>
+                      <ChevronRight size={16} color="#6B7280" />
+                    </View>
+                  </View>
+                </PressableFeedback>
+              </View>
 
               <PressableFeedback
                 onPress={() => setCurrencyDialogOpen(true)}
@@ -425,6 +461,27 @@ export function SettingsScreen() {
                     </Chip>
                     <ChevronRight size={16} color="#6B7280" />
                   </View>
+                </View>
+              </PressableFeedback>
+              <PressableFeedback
+                onPress={() => void handleReplayTour()}
+                accessibilityRole="button"
+                accessibilityLabel="Replay App Tour"
+                className="overflow-hidden rounded-2xl p-1"
+              >
+                <PressableFeedback.Highlight />
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1 flex-row items-center gap-3.5">
+                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#DCFCE7]">
+                      <Autobrightness size={19} color="#111827" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="font-sans text-[14px] font-semibold text-[#111827]">
+                        Replay App Tour
+                      </Text>
+                    </View>
+                  </View>
+                  <ChevronRight size={16} color="#6B7280" />
                 </View>
               </PressableFeedback>
             </View>
@@ -612,6 +669,36 @@ export function SettingsScreen() {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog>
+
+      {tourStep === "settings_memories" ? (
+        <View
+          pointerEvents="box-none"
+          style={{ position: "absolute", left: 16, right: 16, bottom: 112 }}
+        >
+          <TourCard
+            stepLabel="4 of 8"
+            title="Nemo Memories"
+            description="Nemo remembers your financial habits, preferences, and goals across every chat. Review, edit, or forget any memory here anytime."
+            primaryLabel="Next"
+            onPrimaryPress={() => setTourStep("settings_mcp")}
+            onSkipPress={() => void completeTour()}
+          />
+        </View>
+      ) : tourStep === "settings_mcp" ? (
+        <View
+          pointerEvents="box-none"
+          style={{ position: "absolute", left: 16, right: 16, bottom: 112 }}
+        >
+          <TourCard
+            stepLabel="5 of 8"
+            title="MCP Server & API Keys"
+            description="Connect external AI tools securely to your Nemo account via MCP so they can work with your finances using scoped API keys."
+            primaryLabel="Next"
+            onPrimaryPress={() => setTourStep("nav_nemo_ai")}
+            onSkipPress={() => void completeTour()}
+          />
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }

@@ -312,7 +312,7 @@ function OnboardingForm({
   const handleLogout = async () => {
     await signOut();
     reset();
-    router.replace("/welcome");
+    router.replace("/");
   };
 
   const handleApplyVoiceExtracted = async (extracted: OnboardingPayload) => {

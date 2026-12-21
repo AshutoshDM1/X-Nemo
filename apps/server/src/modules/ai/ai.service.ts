@@ -341,6 +341,57 @@ export async function transcribeAudioBuffer(audio: Buffer): Promise<{
   };
 }
 
+function getVoiceChecklistStatus(
+  profile: Record<string, unknown>,
+  resolvedFields: string[],
+): { capturedKeys: string[]; missingKeys: string[] } {
+  const resolved = new Set(resolvedFields);
+  const monthlyIncome = typeof profile.monthlyIncome === "number" ? profile.monthlyIncome : 0;
+  const hasIncome = monthlyIncome > 0;
+  const expenses =
+    profile.monthlyExpenses && typeof profile.monthlyExpenses === "object"
+      ? (profile.monthlyExpenses as Record<string, unknown>)
+      : {};
+  const hasExpenses = Object.values(expenses).some((v) => typeof v === "number" && v > 0);
+  const goals = Array.isArray(profile.financialGoals) ? profile.financialGoals : [];
+  const challenges = Array.isArray(profile.financialChallenges) ? profile.financialChallenges : [];
+  const currentSavings = profile.currentSavings;
+
+  const checks: Array<[string, boolean]> = [
+    ["ageRange", typeof profile.ageRange === "string" && profile.ageRange.length > 0],
+    [
+      "employmentStatus",
+      typeof profile.employmentStatus === "string" && profile.employmentStatus.length > 0,
+    ],
+    [
+      "occupation",
+      (typeof profile.occupation === "string" && profile.occupation.length > 0) ||
+        resolved.has("occupation"),
+    ],
+    ["currency", typeof profile.currency === "string" && profile.currency.length > 0],
+    ["monthlyIncome", hasIncome],
+    [
+      "primaryIncomeSource",
+      typeof profile.primaryIncomeSource === "string" && profile.primaryIncomeSource.length > 0,
+    ],
+    [
+      "payFrequency",
+      typeof profile.payFrequency === "string" && profile.payFrequency.length > 0 && hasIncome,
+    ],
+    [
+      "currentSavings",
+      typeof currentSavings === "number" && (currentSavings > 0 || resolved.has("currentSavings")),
+    ],
+    ["monthlyExpenses", hasExpenses || resolved.has("monthlyExpenses")],
+    ["financialGoals", goals.length > 0 || resolved.has("financialGoals")],
+    ["financialChallenges", challenges.length > 0 || resolved.has("financialChallenges")],
+  ];
+
+  const capturedKeys = checks.filter(([, done]) => done).map(([key]) => key);
+  const missingKeys = checks.filter(([, done]) => !done).map(([key]) => key);
+  return { capturedKeys, missingKeys };
+}
+
 export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput) {
   if (!isAiGatewayConfigured()) {
     throw new AppError(
@@ -350,24 +401,39 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
     );
   }
 
+  const currentProfileRecord = (input.currentProfile ?? {}) as Record<string, unknown>;
+  const resolvedFields = input.explicitlyResolvedFields ?? [];
+  const beforeStatus = getVoiceChecklistStatus(currentProfileRecord, resolvedFields);
+
   const prompt = [
     "You are Nemo, a friendly personal finance onboarding assistant.",
     "The user is speaking naturally to fill out their financial profile. Extract ONLY the fields explicitly stated or clearly implied in the latest transcript.",
-    "Return null for any field not mentioned in this transcript. Do not guess or invent numbers.",
-    "If the transcript looks like background noise or a speech-to-text hallucination (e.g. 'post them in the comments', 'thanks for watching', 'subscribe'), extract nothing and politely re-ask the next missing question.",
-    "ONE-QUESTION-AT-A-TIME RULE (CRITICAL): Never ask broad or multiple questions at once. Look at Current profile snapshot + newly extracted fields, pick the FIRST missing item in this exact order, and ask ONE short, specific question for it:",
-    "1. Personal info (ageRange, employmentStatus, occupation)",
-    "2. Currency & Income (currency — ALWAYS ask which default currency they use, e.g. INR/rupees, USD/dollars, EUR/euros, GBP/pounds, CAD, AUD, if currency is missing or null in Current profile snapshot; plus monthlyIncome, primaryIncomeSource, payFrequency)",
-    "3. Current Savings (currentSavings — if they say none/zero, extract 0)",
-    "4. Financial Goals (financialGoals)",
-    "5. Financial Challenges (financialChallenges — ALWAYS ask about their financial challenges/struggles if financialChallenges is empty in Current profile snapshot!)",
-    "6. Monthly Expenses (monthlyExpenses — ask for their main monthly expenses like rent/groceries if monthlyExpenses is empty)",
+    "Return null for any field not mentioned in this transcript. Do not guess, invent, or hallucinate numbers or labels.",
+    "If the transcript looks like background noise or a speech-to-text hallucination (e.g. 'post them in the comments', 'thanks for watching', 'subscribe'), extract nothing, leave explicitlyNoneFields empty, and politely re-ask the next missing question.",
+    `EXACT UI CHECKLIST SYNC (SOURCE OF TRUTH): ${beforeStatus.capturedKeys.length}/11 fields are currently complete.`,
+    `Already completed fields (DO NOT re-ask ANY of these): ${JSON.stringify(beforeStatus.capturedKeys)}`,
+    `Remaining missing fields in EXACT order: ${JSON.stringify(beforeStatus.missingKeys)}`,
+    "STRICT ONE-QUESTION-AT-A-TIME RULE (CRITICAL): Ask for EXACTLY ONE single field per turn — NEVER combine two or three fields in one sentence. After applying anything newly extracted from the latest transcript, pick the FIRST still-missing field from `Remaining missing fields` and ask ONE short, natural question for ONLY that field.",
+    "IMPORTANT FOR monthlyExpenses: ANY single expense category (e.g. transportation, groceries, rent, utilities) marks `monthlyExpenses` as 100% COMPLETE. Do NOT ask follow-up questions for additional expense categories like housing once any expense is captured — move straight to the next missing field!",
+    "Field definitions:",
+    "1. ageRange (ask for exact age: 'How old are you?' — do NOT list age brackets. Map their spoken age number to the matching bracket: under 25 -> '18-24', 25-34 -> '25-34', 35-44 -> '35-44', 45-54 -> '45-54', 55 or older -> '55+') — REQUIRED",
+    "2. employmentStatus (e.g. 'What's your current employment status?') — REQUIRED",
+    "3. occupation (e.g. 'What do you do for work? You can say none if not applicable.') — optional, 'none'/skip allowed",
+    "4. currency (e.g. 'Which currency do you mainly use, like INR, USD, or EUR?') — REQUIRED if currency is missing or null",
+    "5. monthlyIncome (e.g. 'Roughly what's your monthly income?') — REQUIRED (must be a number)",
+    "6. primaryIncomeSource (e.g. 'What's your main source of income — salary, freelance, business, or something else?') — REQUIRED",
+    "7. payFrequency (e.g. 'How often do you get paid — monthly, bi-weekly, weekly, or annually?') — REQUIRED",
+    "8. currentSavings (e.g. 'How much do you currently have in savings? Saying zero or none is totally fine.') — 0/'none' allowed",
+    "9. monthlyExpenses (e.g. 'What are your main monthly expenses, like rent or groceries? You can say none if you don't have any.') — 'none'/skip allowed",
+    "10. financialGoals (e.g. 'What's your main financial goal right now? You can say none if you're just exploring.') — 'none'/skip allowed",
+    "11. financialChallenges (e.g. 'Do you face any challenges managing your finances? You can say none if everything feels smooth.') — 'none'/skip allowed",
+    "NEGATIVE / NONE / SKIP RULE (ANTI-HALLUCINATION — CRITICAL): Add a field to `explicitlyNoneFields` ONLY if the user EXPLICITLY answered that field as none/nothing/zero/skip in the LATEST transcript (e.g. 'I don't face any challenges' -> ['financialChallenges']). NEVER mark an unasked field as none! Never include `ageRange`, `currency`, or `monthlyIncome` in `explicitlyNoneFields`.",
     "For currency, map spoken currency names or symbols to ISO codes: rupees/INR/₹ -> INR, dollars/USD/$ -> USD, euros/EUR/€ -> EUR, pounds/GBP/£ -> GBP, Canadian dollars/CAD -> CAD, Australian dollars/AUD -> AUD.",
     "For financialGoals, prefer matching these labels when applicable: 'Build savings', 'Reduce unnecessary spending', 'Manage monthly expenses', 'Reduce debt', 'Save for a major purchase', 'Improve overall financial wellness'.",
-    "For financialChallenges, ALWAYS extract any money difficulty/problem/struggle the user mentions, mapping to these labels when applicable (or keeping a concise label if custom): 'Difficulty saving money', 'Spending more than planned', 'Not knowing how to allocate a paycheck', 'Difficulty managing expenses', 'Not having a clear financial plan'.",
-    "Set isCompleteSuggestion=true ONLY when ALL of these are captured: ageRange, employmentStatus, occupation, currency (non-empty), monthlyIncome, primaryIncomeSource, payFrequency, currentSavings (not null/missing), financialGoals (non-empty), financialChallenges (non-empty), AND monthlyExpenses (at least one category).",
-    "When isCompleteSuggestion=true, set replyText to: 'Your profile is all set! Tap Upload PDF below to import your bank statement, or tap Continue to proceed.'",
-    `Current profile snapshot: ${JSON.stringify(input.currentProfile ?? {})}`,
+    "For financialChallenges, extract ONLY real money difficulties the user actually stated, mapping to these labels when applicable: 'Difficulty saving money', 'Spending more than planned', 'Not knowing how to allocate a paycheck', 'Difficulty managing expenses', 'Not having a clear financial plan'. If they say they have no challenges, return `financialChallenges: null` and include `'financialChallenges'` in `explicitlyNoneFields`.",
+    "If ALL 11 fields are now complete after this transcript, set isCompleteSuggestion=true and set replyText to: 'All profile details are captured! Tap Continue below to finish setup (or Upload PDF to import a bank statement).'",
+    `Current profile snapshot: ${JSON.stringify(currentProfileRecord)}`,
+    `Already resolved as none/skipped: ${JSON.stringify(resolvedFields)}`,
     `Latest user transcript: "${input.transcript}"`,
   ].join("\n\n");
 
@@ -382,6 +448,7 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
   const output = voiceRes.output as z.infer<typeof onboardingVoiceExtractionSchema>;
 
   const extractedFields: Record<string, unknown> = {};
+  const noneFields = Array.from(new Set(output.explicitlyNoneFields ?? []));
   if (output.ageRange) extractedFields.ageRange = output.ageRange;
   if (output.employmentStatus) extractedFields.employmentStatus = output.employmentStatus;
   if (output.occupation) extractedFields.occupation = output.occupation;
@@ -389,7 +456,11 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
   if (output.monthlyIncome !== null) extractedFields.monthlyIncome = output.monthlyIncome;
   if (output.primaryIncomeSource) extractedFields.primaryIncomeSource = output.primaryIncomeSource;
   if (output.payFrequency) extractedFields.payFrequency = output.payFrequency;
-  if (output.currentSavings !== null) extractedFields.currentSavings = output.currentSavings;
+  if (output.currentSavings !== null) {
+    extractedFields.currentSavings = output.currentSavings;
+  } else if (noneFields.includes("currentSavings")) {
+    extractedFields.currentSavings = 0;
+  }
   if (output.existingDebt !== null) extractedFields.existingDebt = output.existingDebt;
   if (output.monthlyDebtRepayment !== null) {
     extractedFields.monthlyDebtRepayment = output.monthlyDebtRepayment;
@@ -409,9 +480,33 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
     extractedFields.monthlyExpenses = Object.fromEntries(expenseEntries);
   }
 
+  // Deterministic post-extraction sync so server response always matches the 11/11 UI checklist.
+  const mergedProfile: Record<string, unknown> = {
+    ...currentProfileRecord,
+    ...extractedFields,
+    monthlyExpenses: {
+      ...((currentProfileRecord.monthlyExpenses as Record<string, unknown> | undefined) ?? {}),
+      ...((extractedFields.monthlyExpenses as Record<string, unknown> | undefined) ?? {}),
+    },
+  };
+  const mergedResolved = Array.from(
+    new Set([
+      ...resolvedFields,
+      ...noneFields,
+      ...(typeof extractedFields.currentSavings === "number" ? ["currentSavings"] : []),
+    ]),
+  );
+  const afterStatus = getVoiceChecklistStatus(mergedProfile, mergedResolved);
+  const isAllComplete = afterStatus.missingKeys.length === 0;
+
   return {
     extractedFields,
-    replyText: output.replyText,
-    isCompleteSuggestion: output.isCompleteSuggestion,
+    noneFields,
+    capturedCount: afterStatus.capturedKeys.length,
+    remainingKeys: afterStatus.missingKeys,
+    replyText: isAllComplete
+      ? "All profile details are captured! Tap Continue below to finish setup (or Upload PDF to import a bank statement)."
+      : output.replyText,
+    isCompleteSuggestion: isAllComplete,
   };
 }

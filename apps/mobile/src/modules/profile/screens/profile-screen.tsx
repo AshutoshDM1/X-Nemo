@@ -75,7 +75,7 @@ export function ProfileScreen() {
     setIsLoggingOut(true);
     try {
       await signOut();
-      router.replace("/welcome");
+      router.replace("/");
     } finally {
       setIsLoggingOut(false);
     }

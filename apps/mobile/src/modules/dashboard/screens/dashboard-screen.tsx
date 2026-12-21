@@ -6,7 +6,9 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { Mascot, type MascotState, useMascotStore } from "@/components/mascot";
+import { TourCard, TourCongratsModal } from "@/components/navigation/tour-coachmark";
 import { useAuth } from "@/modules/auth";
+import { useAppTourStore } from "@/modules/onboarding/store/app-tour.store";
 import type { ToolExecutionStep } from "../api/ai-chat";
 import {
   ChatComposer,
@@ -109,10 +111,20 @@ export function DashboardScreen() {
   const lastShownErrorRef = useRef<string | null>(null);
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const setGlobalMascotState = useMascotStore((s) => s.setState);
+  const tourStep = useAppTourStore((s) => s.step);
+  const setTourStep = useAppTourStore((s) => s.setStep);
+  const completeTour = useAppTourStore((s) => s.completeTour);
+
+  useEffect(() => {
+    if (tourStep === "nav_nemo_ai") {
+      setTourStep("ai_chat_overview");
+    }
+  }, [setTourStep, tourStep]);
   const {
     isRecording,
     isTranscribing,
     durationSec,
+    audioLevel,
     voiceError,
     clearVoiceError,
     startRecording,
@@ -418,6 +430,19 @@ export function DashboardScreen() {
           </ScrollView>
         )}
 
+        {tourStep === "ai_chat_overview" ? (
+          <View className="px-4 pb-1">
+            <TourCard
+              stepLabel="7 of 8"
+              title="Meet Nemo AI Chat"
+              description="Ask about your spending, log expenses in plain English, set budgets, or tap any quick prompt above."
+              primaryLabel="Next"
+              onPrimaryPress={() => setTourStep("ai_voice_button")}
+              onSkipPress={() => void completeTour()}
+            />
+          </View>
+        ) : null}
+
         <ChatComposer
           value={input}
           onChangeText={setDraftInput}
@@ -427,6 +452,8 @@ export function DashboardScreen() {
           isRecording={isRecording}
           isTranscribing={isTranscribing}
           recordingSeconds={durationSec}
+          audioLevel={audioLevel}
+          highlightVoiceButton={tourStep === "ai_voice_button"}
           onAttachPress={() =>
             setStatusNotice("Bank statement & receipt upload will connect here.")
           }
@@ -434,6 +461,10 @@ export function DashboardScreen() {
           onVoiceModePress={() => {
             setStatusNotice(null);
             clearVoiceError();
+            if (tourStep === "ai_voice_button") {
+              setTourStep("congrats");
+              return;
+            }
             if (activeConversationId) {
               router.push({
                 pathname: "/voice" as Href,
@@ -445,6 +476,17 @@ export function DashboardScreen() {
           }}
           onCancelRecording={() => void cancelRecording()}
           onConfirmRecording={() => void handleConfirmVoice()}
+        />
+
+        <TourCongratsModal
+          visible={tourStep === "congrats"}
+          onStartVoiceChat={() => {
+            void completeTour();
+            router.push("/voice" as Href);
+          }}
+          onExploreChat={() => {
+            void completeTour();
+          }}
         />
 
         <HistorySheet

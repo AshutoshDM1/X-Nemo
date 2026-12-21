@@ -10,9 +10,17 @@ export const VOICE_EMPLOYMENT_STATUSES = [
   "Retired",
 ] as const;
 export const VOICE_PAY_FREQUENCIES = ["monthly", "biweekly", "weekly", "annual"] as const;
+export const VOICE_OPTIONAL_NONE_FIELDS = [
+  "occupation",
+  "currentSavings",
+  "monthlyExpenses",
+  "financialGoals",
+  "financialChallenges",
+] as const;
 
 export const onboardingVoiceRequestSchema = z.object({
   transcript: z.string().trim().min(1, "Transcript must not be empty").max(4000),
+  explicitlyResolvedFields: z.array(z.enum(VOICE_OPTIONAL_NONE_FIELDS)).optional(),
   currentProfile: z
     .object({
       ageRange: z.string().nullable().optional(),
@@ -88,14 +96,19 @@ export const onboardingVoiceExtractionSchema = z.object({
     .array(z.string())
     .nullable()
     .describe("Financial challenges mentioned, mapped to concise labels when possible."),
+  explicitlyNoneFields: z
+    .array(z.enum(VOICE_OPTIONAL_NONE_FIELDS))
+    .describe(
+      "Include a field ONLY when the user explicitly states they have none, zero, skip, or no challenges/goals/expenses/occupation for it (e.g. 'I don't face any challenges' -> ['financialChallenges'], 'no expenses' -> ['monthlyExpenses']). Never include fields the user has not answered yet, and never include required fields like ageRange, currency, or monthlyIncome.",
+    ),
   replyText: z
     .string()
     .describe(
-      "Nemo's friendly, concise 1-2 sentence text response acknowledging what was captured and asking for the next most important missing detail (or confirming readiness to finish).",
+      "Nemo's friendly, concise 1-2 sentence response briefly acknowledging what was captured and asking EXACTLY ONE question for the single next missing field (or confirming readiness to finish).",
     ),
   isCompleteSuggestion: z
     .boolean()
     .describe(
-      "True when core profile info (occupation/employment, income, at least some expenses or goals) is now filled.",
+      "True when all required and optional profile items are either filled OR listed in explicitlyResolvedFields / explicitlyNoneFields.",
     ),
 });

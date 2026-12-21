@@ -49,10 +49,20 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
   const speechStartedAtRef = useRef<number | null>(null);
   const lastSpeechAtRef = useRef<number | null>(null);
   const onTranscriptRef = useRef(onTranscript);
+  const enabledRef = useRef(enabled);
+  const isPausedRef = useRef(isPaused);
 
   useEffect(() => {
     onTranscriptRef.current = onTranscript;
   }, [onTranscript]);
+
+  useEffect(() => {
+    enabledRef.current = enabled;
+  }, [enabled]);
+
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
 
   const hasMetering =
     Platform.OS !== "web" ||
@@ -162,15 +172,15 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
       }
     } finally {
       isProcessingRef.current = false;
-      if (isMountedRef.current && enabled && !isPaused) {
+      if (isMountedRef.current && enabledRef.current && !isPausedRef.current) {
         void startListening();
-      } else if (isMountedRef.current && isPaused) {
+      } else if (isMountedRef.current && isPausedRef.current) {
         setStatus("paused");
       } else if (isMountedRef.current) {
         setStatus("idle");
       }
     }
-  }, [enabled, isPaused, recorder, startListening]);
+  }, [recorder, startListening]);
 
   // Auto-open mic when enabled and not paused
   useEffect(() => {

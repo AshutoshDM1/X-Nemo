@@ -108,9 +108,11 @@ function getCompactSummary(steps: ToolExecutionStep[]): string {
 
 function SelectionCard({
   step,
+  isDisabled = false,
   onSubmit,
 }: {
   step: ToolExecutionStep;
+  isDisabled?: boolean;
   onSubmit?: (toolCallId: string, selectedLabels: string[]) => void;
 }) {
   const selection = step.selection;
@@ -121,6 +123,7 @@ function SelectionCard({
 
   const isMultiple = selection.selectionMode === "multiple";
   const isResolved = submitted || Boolean(selection.resolved);
+  const isLocked = isResolved || isDisabled;
   const resolvedSelectedIds =
     selection.resolved && selection.selectedLabels?.length
       ? selection.options
@@ -129,7 +132,7 @@ function SelectionCard({
       : selectedIds;
 
   const toggleOption = (id: string) => {
-    if (isResolved) return;
+    if (isLocked) return;
     setSelectedIds((prev) => {
       if (isMultiple) {
         return prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
@@ -139,7 +142,7 @@ function SelectionCard({
   };
 
   const handleSubmit = () => {
-    if (isResolved) return;
+    if (isLocked) return;
     const labels = selection.options
       .filter((opt) => resolvedSelectedIds.includes(opt.id))
       .map((opt) => opt.label);
@@ -150,7 +153,7 @@ function SelectionCard({
 
   return (
     <View
-      pointerEvents={isResolved ? "none" : "auto"}
+      pointerEvents={isLocked ? "none" : "auto"}
       style={{ shadowOpacity: 0, elevation: 0 }}
       className={`rounded-2xl p-3.5 shadow-none ${isMultiple ? "bg-[#F3BAFF]" : "bg-[#BFE3FF]"}`}
     >
@@ -167,10 +170,10 @@ function SelectionCard({
           return (
             <PressableFeedback
               key={opt.id}
-              isDisabled={isResolved}
-              onPress={isResolved ? undefined : () => toggleOption(opt.id)}
+              isDisabled={isLocked}
+              onPress={isLocked ? undefined : () => toggleOption(opt.id)}
               accessibilityRole="button"
-              accessibilityState={{ selected: isSelected, disabled: isResolved }}
+              accessibilityState={{ selected: isSelected, disabled: isLocked }}
               className={`overflow-hidden rounded-xl px-3 py-2.5 ${
                 isSelected ? "bg-[#111827]" : "bg-white/85"
               } ${isResolved && !isSelected ? "opacity-55" : ""}`}
@@ -212,10 +215,10 @@ function SelectionCard({
       <Button
         variant="primary"
         size="sm"
-        isDisabled={isResolved || resolvedSelectedIds.length === 0}
+        isDisabled={isLocked || resolvedSelectedIds.length === 0}
         onPress={handleSubmit}
         style={{ shadowOpacity: 0, elevation: 0 }}
-        className={`mt-3 h-9 rounded-full bg-[#111827] shadow-none ${isResolved ? "opacity-55" : ""}`}
+        className={`mt-3 h-9 rounded-full bg-[#111827] shadow-none ${isLocked ? "opacity-55" : ""}`}
       >
         <Button.Label numberOfLines={1} className="font-sans text-[13px] font-semibold text-white">
           {isResolved
@@ -261,9 +264,11 @@ const QUICK_TX_CATEGORIES = [
 
 function AmountInputCard({
   step,
+  isDisabled = false,
   onSubmit,
 }: {
   step: ToolExecutionStep;
+  isDisabled?: boolean;
   onSubmit?: (toolCallId: string, amount: number) => void;
 }) {
   const cfg = step.amountInput;
@@ -272,17 +277,18 @@ function AmountInputCard({
   if (!cfg) return null;
 
   const isResolved = Boolean(cfg.resolved || localSubmitted !== null);
+  const isLocked = isResolved || isDisabled;
   const parsed = Number.parseFloat(amountText.replace(/[^0-9.]/g, ""));
   const validAmount = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 
   const handleSend = (amount: number) => {
-    if (isResolved || amount <= 0) return;
+    if (isLocked || amount <= 0) return;
     setLocalSubmitted(amount);
     onSubmit?.(step.toolCallId, amount);
   };
 
   return (
-    <View pointerEvents={isResolved ? "none" : "auto"} className="rounded-2xl bg-[#FEF09C] p-3.5">
+    <View pointerEvents={isLocked ? "none" : "auto"} className="rounded-2xl bg-[#FEF09C] p-3.5">
       <Text className="font-sans text-[14px] font-bold text-[#111827]">{cfg.title}</Text>
       {cfg.description ? (
         <Text className="mt-1 font-sans text-[12.5px] leading-4 text-[#374151]">
@@ -296,7 +302,7 @@ function AmountInputCard({
             key={preset}
             size="sm"
             variant="soft"
-            disabled={isResolved}
+            disabled={isLocked}
             onPress={() => {
               setAmountText(String(preset));
               handleSend(preset);
@@ -320,7 +326,7 @@ function AmountInputCard({
           }
           onChangeText={setAmountText}
           keyboardType="numeric"
-          editable={!isResolved}
+          editable={!isLocked}
           placeholder={`Custom (${cfg.currencySymbol})`}
           style={{ shadowOpacity: 0, elevation: 0 }}
           className="h-9 flex-1 rounded-full border border-[#E5E7EB] bg-white px-3 font-sans text-[13px] font-semibold text-[#111827] shadow-none"
@@ -328,7 +334,7 @@ function AmountInputCard({
         <Button
           variant="primary"
           size="sm"
-          isDisabled={isResolved || validAmount <= 0}
+          isDisabled={isLocked || validAmount <= 0}
           onPress={() => handleSend(validAmount)}
           className="h-9 rounded-full bg-[#111827] px-4"
         >
@@ -392,9 +398,11 @@ function VisualFinanceCard({ step }: { step: ToolExecutionStep }) {
 
 function QuickTransactionCard({
   step,
+  isDisabled = false,
   onSubmit,
 }: {
   step: ToolExecutionStep;
+  isDisabled?: boolean;
   onSubmit?: (
     toolCallId: string,
     payload: { type: "expense" | "income"; amount: number; category: string; description: string },
@@ -409,11 +417,12 @@ function QuickTransactionCard({
 
   if (!cfg) return null;
   const isResolved = Boolean(cfg.resolved || localDone);
+  const isLocked = isResolved || isDisabled;
   const parsed = Number.parseFloat(amountText.replace(/[^0-9.]/g, ""));
   const validAmount = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 
   const handleSave = () => {
-    if (isResolved || validAmount <= 0 || !description.trim()) return;
+    if (isLocked || validAmount <= 0 || !description.trim()) return;
     setLocalDone(true);
     onSubmit?.(step.toolCallId, {
       type: txType,
@@ -425,7 +434,7 @@ function QuickTransactionCard({
 
   return (
     <View
-      pointerEvents={isResolved ? "none" : "auto"}
+      pointerEvents={isLocked ? "none" : "auto"}
       className="gap-2.5 rounded-2xl bg-[#F5F5F7] p-3.5"
     >
       <Text className="font-sans text-[14px] font-bold text-[#111827]">{cfg.title}</Text>
@@ -436,6 +445,7 @@ function QuickTransactionCard({
           return (
             <Pressable
               key={t}
+              disabled={isLocked}
               onPress={() => setTxType(t)}
               className={`flex-1 items-center rounded-full py-1.5 ${
                 active ? "bg-[#111827]" : "bg-transparent"
@@ -458,7 +468,7 @@ function QuickTransactionCard({
           value={amountText}
           onChangeText={setAmountText}
           keyboardType="numeric"
-          editable={!isResolved}
+          editable={!isLocked}
           placeholder={`Amount (${cfg.currencySymbol})`}
           style={{ shadowOpacity: 0, elevation: 0 }}
           className="h-9 w-28 rounded-xl border border-[#E5E7EB] bg-white px-2.5 font-sans text-[13px] font-bold text-[#111827] shadow-none"
@@ -466,7 +476,7 @@ function QuickTransactionCard({
         <Input
           value={description}
           onChangeText={setDescription}
-          editable={!isResolved}
+          editable={!isLocked}
           placeholder="Description"
           style={{ shadowOpacity: 0, elevation: 0 }}
           className="h-9 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-2.5 font-sans text-[13px] text-[#111827] shadow-none"
@@ -482,7 +492,7 @@ function QuickTransactionCard({
                 key={cat}
                 size="sm"
                 variant={active ? "primary" : "soft"}
-                disabled={isResolved}
+                disabled={isLocked}
                 onPress={() => setCategory(cat)}
                 className={`rounded-full px-2.5 py-0.5 ${active ? "bg-[#111827]" : "bg-white"}`}
               >
@@ -502,7 +512,7 @@ function QuickTransactionCard({
       <Button
         variant="primary"
         size="sm"
-        isDisabled={isResolved || validAmount <= 0 || !description.trim()}
+        isDisabled={isLocked || validAmount <= 0 || !description.trim()}
         onPress={handleSave}
         className="h-9 rounded-full bg-[#111827]"
       >
@@ -517,6 +527,7 @@ function QuickTransactionCard({
 export function ToolExecutionCard({
   steps,
   section = "all",
+  isDisabled = false,
   onConfirmAction,
   onSelectOptions,
   onSubmitAmount,
@@ -524,6 +535,7 @@ export function ToolExecutionCard({
 }: {
   steps: ToolExecutionStep[];
   section?: "tools" | "interactive" | "all";
+  isDisabled?: boolean;
   onConfirmAction?: (toolCallId: string, approved: boolean) => void;
   onSelectOptions?: (toolCallId: string, selectedLabels: string[]) => void;
   onSubmitAmount?: (toolCallId: string, amount: number) => void;
@@ -738,11 +750,12 @@ export function ToolExecutionCard({
             const isDestructive = conf.tone === "destructive";
             const decision = conf.resolved ?? localDecisions[step.toolCallId];
             const isResolved = Boolean(decision);
+            const isLocked = isResolved || isDisabled;
             const isConfirmed = decision === "confirmed";
             const isCancelled = decision === "cancelled";
 
             const handleConfirm = (approved: boolean) => {
-              if (isResolved) return;
+              if (isLocked) return;
               setLocalDecisions((prev) => ({
                 ...prev,
                 [step.toolCallId]: approved ? "confirmed" : "cancelled",
@@ -753,7 +766,7 @@ export function ToolExecutionCard({
             return (
               <View
                 key={step.toolCallId}
-                pointerEvents={isResolved ? "none" : "auto"}
+                pointerEvents={isLocked ? "none" : "auto"}
                 style={{ shadowOpacity: 0, elevation: 0 }}
                 className={`rounded-2xl p-3.5 shadow-none ${
                   isDestructive ? "bg-[#FEE2E2]" : "bg-[#FEF09C]"
@@ -775,8 +788,8 @@ export function ToolExecutionCard({
                   <Button
                     variant="secondary"
                     size="sm"
-                    isDisabled={isResolved}
-                    onPress={isResolved ? undefined : () => handleConfirm(false)}
+                    isDisabled={isLocked}
+                    onPress={isLocked ? undefined : () => handleConfirm(false)}
                     style={{ shadowOpacity: 0, elevation: 0 }}
                     className={`h-9 flex-1 rounded-full bg-white/90 shadow-none ${
                       isConfirmed ? "opacity-45" : isCancelled ? "opacity-75" : ""
@@ -792,8 +805,8 @@ export function ToolExecutionCard({
                   <Button
                     variant="primary"
                     size="sm"
-                    isDisabled={isResolved}
-                    onPress={isResolved ? undefined : () => handleConfirm(true)}
+                    isDisabled={isLocked}
+                    onPress={isLocked ? undefined : () => handleConfirm(true)}
                     style={{ shadowOpacity: 0, elevation: 0 }}
                     className={`h-9 flex-1 rounded-full shadow-none ${
                       isDestructive ? "bg-[#EB3B3B]" : "bg-[#111827]"
@@ -820,13 +833,23 @@ export function ToolExecutionCard({
 
       {showInteractive
         ? awaitingSelectionSteps.map((step) => (
-            <SelectionCard key={step.toolCallId} step={step} onSubmit={onSelectOptions} />
+            <SelectionCard
+              key={step.toolCallId}
+              step={step}
+              isDisabled={isDisabled}
+              onSubmit={onSelectOptions}
+            />
           ))
         : null}
 
       {showInteractive
         ? awaitingAmountSteps.map((step) => (
-            <AmountInputCard key={step.toolCallId} step={step} onSubmit={onSubmitAmount} />
+            <AmountInputCard
+              key={step.toolCallId}
+              step={step}
+              isDisabled={isDisabled}
+              onSubmit={onSubmitAmount}
+            />
           ))
         : null}
 
@@ -839,6 +862,7 @@ export function ToolExecutionCard({
             <QuickTransactionCard
               key={step.toolCallId}
               step={step}
+              isDisabled={isDisabled}
               onSubmit={onSubmitQuickTransaction}
             />
           ))

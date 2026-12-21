@@ -1,4 +1,4 @@
-import { createGateway } from "ai";
+import { createGateway, generateText } from "ai";
 import {
   AI_MODEL_FALLBACK_CHAIN,
   DEFAULT_AI_MODEL_ID,
@@ -34,6 +34,46 @@ export function getModelById(modelId: string = DEFAULT_AI_MODEL_ID) {
  */
 export function getFallbackModelIds(): string[] {
   return AI_MODEL_FALLBACK_CHAIN.slice(1);
+}
+
+/**
+ * Checks whether an AI provider error should trigger fallback to the next model.
+ */
+export function isRetryableModelError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /rate limit|429|GatewayRateLimitError|quota|overloaded|503|unavailable/i.test(msg);
+}
+
+type GenerateTextParams = Parameters<typeof generateText>[0];
+
+/**
+ * Runs `generateText` across `AI_MODEL_FALLBACK_CHAIN` (GPT-first) when retryable
+ * provider errors such as 429 rate limits occur.
+ */
+export async function generateTextWithFallback<T extends Omit<GenerateTextParams, "model">>(
+  options: T,
+  label = "AI",
+): Promise<{
+  result: Awaited<ReturnType<typeof generateText>>;
+  modelId: string;
+}> {
+  let lastError: unknown;
+
+  for (const modelId of AI_MODEL_FALLBACK_CHAIN) {
+    try {
+      const result = await generateText({
+        ...(options as unknown as GenerateTextParams),
+        model: getModelById(modelId),
+      });
+      return { result, modelId };
+    } catch (err) {
+      lastError = err;
+      if (!isRetryableModelError(err)) throw err;
+      console.warn(`[${label}] Model ${modelId} hit retryable error, trying next fallback...`);
+    }
+  }
+
+  throw lastError;
 }
 
 /**

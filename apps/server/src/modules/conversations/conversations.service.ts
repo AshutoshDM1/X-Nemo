@@ -74,6 +74,26 @@ export async function appendConversationMessage(params: {
 }) {
   const conversation = await getUserConversation(params.userId, params.conversationId);
 
+  // Deduplicate consecutive identical user messages (e.g. when user clicks Retry).
+  if (params.role === "user") {
+    const [latest] = await db
+      .select({
+        id: chatMessages.id,
+        role: chatMessages.role,
+        content: chatMessages.content,
+        createdAt: chatMessages.createdAt,
+        conversationId: chatMessages.conversationId,
+      })
+      .from(chatMessages)
+      .where(eq(chatMessages.conversationId, params.conversationId))
+      .orderBy(desc(chatMessages.createdAt))
+      .limit(1);
+
+    if (latest && latest.role === "user" && latest.content.trim() === params.content.trim()) {
+      return latest;
+    }
+  }
+
   const [inserted] = await db
     .insert(chatMessages)
     .values({

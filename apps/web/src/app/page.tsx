@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 
 const ANDROID_BUILD_URL =
   "https://expo.dev/accounts/downloadmaster1/projects/nemo/builds/d66315f0-13ae-4c5d-a513-2587a2514c11";
@@ -52,6 +53,9 @@ export default function Home() {
           <a href="#features" className="transition hover:text-[#1070FF]">
             Features
           </a>
+          <Link href="/docs" className="transition hover:text-[#1070FF]">
+            Docs
+          </Link>
           <a href="#download" className="transition hover:text-[#1070FF]">
             Download
           </a>

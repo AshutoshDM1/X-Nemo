@@ -3,6 +3,21 @@ import type { Tool } from "ai";
 const DEFAULT_TOOL_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_RETRIES = 1;
 
+// Write/mutation tools that must never be automatically retried after a timeout or error
+// to prevent duplicate records, double contributions, or false 404s on deletes.
+const NON_RETRYABLE_TOOLS = new Set([
+  "createTransaction",
+  "createIncome",
+  "createGoal",
+  "contributeToGoal",
+  "deleteTransaction",
+  "deleteIncome",
+  "deleteBudget",
+  "deleteGoal",
+  "saveMemory",
+  "deleteMemory",
+]);
+
 async function runWithTimeout<T>(
   fn: () => Promise<T>,
   timeoutMs: number,
@@ -25,7 +40,8 @@ async function runWithTimeout<T>(
 
 /**
  * Wraps every tool's `execute` handler with a strict execution timeout and a
- * one-time automatic retry on failure or timeout so tools never hang indefinitely.
+ * one-time automatic retry on failure or timeout for read-only / idempotent tools.
+ * Non-idempotent write tools are never auto-retried.
  */
 export function withToolTimeoutAndRetry<T extends Record<string, Tool<any, any>>>(
   tools: T,
@@ -43,11 +59,13 @@ export function withToolTimeoutAndRetry<T extends Record<string, Tool<any, any>>
       continue;
     }
 
+    const effectiveRetries = NON_RETRYABLE_TOOLS.has(name) ? 0 : maxRetries;
+
     wrapped[name] = {
       ...toolDef,
       execute: async (input: unknown, execOptions: unknown) => {
         let lastError: unknown;
-        for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+        for (let attempt = 0; attempt <= effectiveRetries; attempt += 1) {
           try {
             return await runWithTimeout(
               () =>
@@ -60,14 +78,14 @@ export function withToolTimeoutAndRetry<T extends Record<string, Tool<any, any>>
           } catch (err) {
             lastError = err;
             console.warn(
-              `[AI Tool] "${name}" attempt ${attempt + 1}/${maxRetries + 1} failed:`,
+              `[AI Tool] "${name}" attempt ${attempt + 1}/${effectiveRetries + 1} failed:`,
               err instanceof Error ? err.message : err,
             );
           }
         }
         throw lastError instanceof Error
           ? lastError
-          : new Error(`Tool "${name}" failed after ${maxRetries + 1} attempts.`);
+          : new Error(`Tool "${name}" failed after ${effectiveRetries + 1} attempts.`);
       },
     };
   }

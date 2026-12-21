@@ -1,7 +1,7 @@
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
-import { Button, Spinner, Surface } from "heroui-native";
-import { useCallback, useEffect, useMemo } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Button, Spinner, Surface, useToast } from "heroui-native";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Mic, MicOff, Xmark } from "reicon-react-native";
@@ -45,8 +45,13 @@ function VoiceWaveBar({
 function VoiceWaveBars({ audioLevel, active }: { audioLevel: number; active: boolean }) {
   return (
     <View className="h-4 flex-row items-center gap-[2.5px]">
-      {WAVE_WEIGHTS.map((weight, idx) => (
-        <VoiceWaveBar key={`wave-${idx}`} audioLevel={audioLevel} weight={weight} active={active} />
+      {WAVE_WEIGHTS.map((weight) => (
+        <VoiceWaveBar
+          key={`wave-${weight}`}
+          audioLevel={audioLevel}
+          weight={weight}
+          active={active}
+        />
       ))}
     </View>
   );
@@ -63,10 +68,15 @@ export function VoiceChatScreen() {
     error,
     sendMessage,
     stopStreaming,
+    retryLastMessage,
     selectConversation,
     respondToConfirmation,
     respondToSelection,
+    respondToAmountInput,
+    respondToQuickTransaction,
   } = useNemoChat(Boolean(user));
+  const { toast } = useToast();
+  const lastShownErrorRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof conversationId === "string" && conversationId.trim()) {
@@ -83,6 +93,8 @@ export function VoiceChatScreen() {
   );
 
   const isBusy = isStreaming || hasRunningTool;
+  const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null;
+  const canRetryAi = Boolean(!isBusy && lastMessage && lastMessage.role === "user");
 
   const {
     status,
@@ -145,6 +157,27 @@ export function VoiceChatScreen() {
   const hasTools = Boolean(
     latestAssistantMessage?.toolSteps && latestAssistantMessage.toolSteps.length > 0,
   );
+
+  useEffect(() => {
+    const rawError = voiceError ?? error;
+    if (!rawError) {
+      lastShownErrorRef.current = null;
+      return;
+    }
+    if (lastShownErrorRef.current === rawError) return;
+    lastShownErrorRef.current = rawError;
+
+    const friendlyDescription = /rate limit|429|GatewayRateLimitError/i.test(rawError)
+      ? "Too many requests right now. Please wait a few seconds and try again."
+      : rawError;
+
+    toast.show({
+      variant: "danger",
+      label: voiceError ? "Voice Error" : "Nemo Error",
+      description: friendlyDescription,
+      placement: "top",
+    });
+  }, [error, toast, voiceError]);
 
   const handleClose = () => {
     if (router.canGoBack()) {
@@ -244,26 +277,19 @@ export function VoiceChatScreen() {
           </View>
         </View>
 
-        {voiceError || error ? (
-          <Surface
-            variant="default"
-            style={{ shadowOpacity: 0, elevation: 0 }}
-            className="flex-row items-center justify-between gap-3 rounded-2xl bg-[#FEE2E2] px-4 py-3 shadow-none"
-          >
-            <Text className="flex-1 font-sans text-[12.5px] font-medium text-[#DC2626]">
-              {voiceError ?? error}
-            </Text>
+        {canRetryAi ? (
+          <View className="items-center">
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
-              onPress={retryListening}
-              className="h-8 rounded-full bg-white px-3"
+              onPress={() => void retryLastMessage()}
+              className="h-9 rounded-full bg-[#111827] px-5"
             >
-              <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
-                Retry
+              <Button.Label className="font-sans text-[12.5px] font-semibold text-white">
+                Retry AI Response
               </Button.Label>
             </Button>
-          </Surface>
+          </View>
         ) : null}
 
         {/* Current Turn Response Card (HeroUI Surface, no scrollback) */}
@@ -284,17 +310,40 @@ export function VoiceChatScreen() {
 
           {assistantText ? <MarkdownText text={assistantText} /> : null}
 
-          {hasTools && latestAssistantMessage?.toolSteps && latestAssistantMessage ? (
+          {!isBusy && hasTools && latestAssistantMessage?.toolSteps && latestAssistantMessage ? (
             <ToolExecutionCard
               steps={latestAssistantMessage.toolSteps}
               section="interactive"
+              isDisabled={isBusy}
               onConfirmAction={(toolCallId, approved) =>
                 void respondToConfirmation(latestAssistantMessage.id, toolCallId, approved)
               }
               onSelectOptions={(toolCallId, selectedLabels) =>
                 void respondToSelection(latestAssistantMessage.id, toolCallId, selectedLabels)
               }
+              onSubmitAmount={(toolCallId, amount) =>
+                void respondToAmountInput(latestAssistantMessage.id, toolCallId, amount)
+              }
+              onSubmitQuickTransaction={(toolCallId, payload) =>
+                void respondToQuickTransaction(latestAssistantMessage.id, toolCallId, payload)
+              }
             />
+          ) : null}
+
+          {!isBusy &&
+          latestAssistantMessage?.quickReplies &&
+          latestAssistantMessage.quickReplies.length > 0 ? (
+            <View className="mt-1 flex-row flex-wrap gap-2">
+              {latestAssistantMessage.quickReplies.map((reply) => (
+                <Pressable
+                  key={reply}
+                  onPress={() => void sendMessage(reply)}
+                  className="rounded-full bg-[#111827] px-3.5 py-2 active:opacity-80"
+                >
+                  <Text className="font-sans text-[12.5px] font-semibold text-white">{reply}</Text>
+                </Pressable>
+              ))}
+            </View>
           ) : null}
         </Surface>
       </ScrollView>

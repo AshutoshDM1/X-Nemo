@@ -121,7 +121,6 @@ export function DashboardScreen() {
   } = useVoiceRecorder();
 
   const mascotState: MascotState = useMemo(() => {
-    if (error || voiceError) return "error";
     if (isRecording) return "listening";
     if (isTranscribing) return "thinking";
     if (!isStreaming) return "idle";
@@ -134,7 +133,7 @@ export function DashboardScreen() {
       return "speaking";
     }
     return "thinking";
-  }, [error, isRecording, isStreaming, isTranscribing, messages, voiceError]);
+  }, [isRecording, isStreaming, isTranscribing, messages]);
 
   useEffect(() => {
     setGlobalMascotState(mascotState);
@@ -362,6 +361,7 @@ export function DashboardScreen() {
                       <ToolExecutionCard
                         steps={msg.toolSteps}
                         section="interactive"
+                        isDisabled={isBusy}
                         onConfirmAction={(toolCallId, approved) =>
                           void respondToConfirmation(msg.id, toolCallId, approved)
                         }

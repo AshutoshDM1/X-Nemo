@@ -1,9 +1,11 @@
 export {
   aiGateway,
+  generateTextWithFallback,
   getDefaultModel,
   getFallbackModelIds,
   getModelById,
   getTranscriptionModel,
+  isRetryableModelError,
 } from "./client.js";
 export {
   AI_MODEL_FALLBACK_CHAIN,

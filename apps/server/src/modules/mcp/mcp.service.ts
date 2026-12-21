@@ -1,4 +1,7 @@
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { and, db, desc, eq, isNull, mcpApiKeys } from "../../db/index.js";
+import { AppError } from "../../middleware/error-handler.js";
 import {
   contributeToGoal,
   createGoal,
@@ -15,6 +18,9 @@ import { listNotifications } from "../notifications/notifications.service.js";
 import { getOrCreateUserPreferences, updateUserPreferences } from "../user/user.service.js";
 
 const MCP_PROTOCOL_VERSION = "2025-03-26";
+const MCP_SERVER_NAME = "nemo-finance-mcp";
+const MCP_SERVER_VERSION = "1.0.0";
+const MCP_KEY_PREFIX = "nemo_mcp_";
 
 type McpToolDef = {
   name: string;
@@ -86,7 +92,7 @@ const MCP_TOOLS: McpToolDef[] = [
           date: z.string().optional(),
         })
         .parse(raw);
-      return createTransaction(userId, args);
+      return createTransaction(userId, { ...args, category: args.category.trim().toLowerCase() });
     },
   },
   {
@@ -137,7 +143,7 @@ const MCP_TOOLS: McpToolDef[] = [
           monthlyLimit: z.number().positive(),
         })
         .parse(raw);
-      return upsertBudget(userId, args);
+      return upsertBudget(userId, { ...args, category: args.category.trim().toLowerCase() });
     },
   },
   {
@@ -241,6 +247,108 @@ export type JsonRpcRequest = {
   method?: string;
   params?: Record<string, unknown>;
 };
+
+export function hashMcpApiKey(rawKey: string): string {
+  return createHash("sha256").update(rawKey).digest("hex");
+}
+
+function generateMcpApiKey(): string {
+  return `${MCP_KEY_PREFIX}${randomBytes(24).toString("base64url")}`;
+}
+
+export function getMcpServerMetadata() {
+  return {
+    name: MCP_SERVER_NAME,
+    version: MCP_SERVER_VERSION,
+    protocolVersion: MCP_PROTOCOL_VERSION,
+    transport: "streamable-http",
+    endpoint: "/mcp",
+    headerName: "Authorization",
+    headerScheme: "Bearer",
+    altHeaderName: "x-api-key",
+    toolCount: MCP_TOOLS.length,
+    resourceCount: MCP_RESOURCES.length,
+    tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description })),
+    resources: MCP_RESOURCES.map((r) => ({
+      uri: r.uri,
+      name: r.name,
+      description: r.description,
+    })),
+  };
+}
+
+export async function listUserMcpKeys(userId: string) {
+  return db
+    .select({
+      id: mcpApiKeys.id,
+      name: mcpApiKeys.name,
+      keyPrefix: mcpApiKeys.keyPrefix,
+      lastUsedAt: mcpApiKeys.lastUsedAt,
+      createdAt: mcpApiKeys.createdAt,
+    })
+    .from(mcpApiKeys)
+    .where(and(eq(mcpApiKeys.userId, userId), isNull(mcpApiKeys.revokedAt)))
+    .orderBy(desc(mcpApiKeys.createdAt));
+}
+
+export async function createUserMcpKey(userId: string, name: string) {
+  const apiKey = generateMcpApiKey();
+  const keyHash = hashMcpApiKey(apiKey);
+  const keyPrefix = `${apiKey.slice(0, 15)}…`;
+
+  const [created] = await db
+    .insert(mcpApiKeys)
+    .values({
+      userId,
+      name: name.trim(),
+      keyPrefix,
+      keyHash,
+    })
+    .returning({
+      id: mcpApiKeys.id,
+      name: mcpApiKeys.name,
+      keyPrefix: mcpApiKeys.keyPrefix,
+      lastUsedAt: mcpApiKeys.lastUsedAt,
+      createdAt: mcpApiKeys.createdAt,
+    });
+
+  return { key: created, apiKey };
+}
+
+export async function revokeUserMcpKey(userId: string, keyId: string) {
+  const [deleted] = await db
+    .delete(mcpApiKeys)
+    .where(and(eq(mcpApiKeys.id, keyId), eq(mcpApiKeys.userId, userId)))
+    .returning({ id: mcpApiKeys.id });
+
+  if (!deleted) {
+    throw new AppError(404, "NOT_FOUND", "MCP API key not found.");
+  }
+
+  return deleted;
+}
+
+export async function authenticateMcpApiKey(rawKey: string): Promise<string | null> {
+  const trimmed = rawKey.trim();
+  if (!trimmed) return null;
+
+  const keyHash = hashMcpApiKey(trimmed);
+  const [row] = await db
+    .select({ id: mcpApiKeys.id, userId: mcpApiKeys.userId })
+    .from(mcpApiKeys)
+    .where(and(eq(mcpApiKeys.keyHash, keyHash), isNull(mcpApiKeys.revokedAt)))
+    .limit(1);
+
+  if (!row) return null;
+
+  void db
+    .update(mcpApiKeys)
+    .set({ lastUsedAt: new Date() })
+    .where(eq(mcpApiKeys.id, row.id))
+    .catch((err) => console.error("Failed to update MCP key lastUsedAt:", err));
+
+  return row.userId;
+}
 
 export async function handleMcpRpc(userId: string, body: JsonRpcRequest) {
   const id = body.id ?? null;

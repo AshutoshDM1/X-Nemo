@@ -164,7 +164,7 @@ export function createFinanceTools(userId: string) {
 
     deleteTransaction: tool({
       description:
-        "Delete a transaction by its UUID id. Destructive action: call with confirmed=false first to request user confirmation, and only call with confirmed=true after the user confirms.",
+        "Delete a transaction by its UUID id. Destructive action: ONLY call this AFTER the user has confirmed via `requestConfirmation`, passing confirmed=true. Never call this with confirmed=false on the same turn as `requestConfirmation`.",
       inputSchema: z.object({
         transactionId: z.string().uuid().describe("UUID of the transaction to delete."),
         description: z
@@ -269,7 +269,7 @@ export function createFinanceTools(userId: string) {
 
     deleteIncome: tool({
       description:
-        "Delete an income source by its UUID id. Destructive action: call with confirmed=false first to request user confirmation, then confirmed=true after approval.",
+        "Delete an income source by its UUID id. Destructive action: ONLY call this AFTER the user has confirmed via `requestConfirmation`, passing confirmed=true. Never call this with confirmed=false on the same turn as `requestConfirmation`.",
       inputSchema: z.object({
         incomeId: z.string().uuid(),
         source: z.string().optional(),
@@ -372,7 +372,7 @@ export function createFinanceTools(userId: string) {
 
     deleteBudget: tool({
       description:
-        "Delete a monthly budget by its UUID id. Destructive action: call with confirmed=false first to request user confirmation, then confirmed=true after approval.",
+        "Delete a monthly budget by its UUID id. Destructive action: ONLY call this AFTER the user has confirmed via `requestConfirmation`, passing confirmed=true. Never call this with confirmed=false on the same turn as `requestConfirmation`.",
       inputSchema: z.object({
         budgetId: z.string().uuid(),
         category: z.string().optional(),
@@ -496,7 +496,7 @@ export function createFinanceTools(userId: string) {
 
     deleteGoal: tool({
       description:
-        "Delete a savings goal by its UUID id. Destructive action: call with confirmed=false first to request user confirmation, then confirmed=true after approval.",
+        "Delete a savings goal by its UUID id. Destructive action: ONLY call this AFTER the user has confirmed via `requestConfirmation`, passing confirmed=true. Never call this with confirmed=false on the same turn as `requestConfirmation`.",
       inputSchema: z.object({
         goalId: z.string().uuid(),
         title: z.string().optional(),

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFinanceStore } from "@/modules/finance";
+import { useNotificationsStore } from "@/modules/notifications";
+import { getCurrencySymbol } from "@/modules/transactions/utils/formatters";
+
+function getActiveCurrencySymbol(): string {
+  return getCurrencySymbol(useFinanceStore.getState().summary?.currency);
+}
+
 import {
   type ChatMessageItem,
   streamNemoChat,
@@ -69,7 +76,10 @@ function extractOutputDetails(output: unknown): {
       amountInput: {
         title: record.title,
         description: typeof record.description === "string" ? record.description : undefined,
-        currencySymbol: typeof record.currencySymbol === "string" ? record.currencySymbol : "₹",
+        currencySymbol:
+          typeof record.currencySymbol === "string"
+            ? record.currencySymbol
+            : getActiveCurrencySymbol(),
         presets,
         submitLabel: typeof record.submitLabel === "string" ? record.submitLabel : undefined,
       },
@@ -88,7 +98,8 @@ function extractOutputDetails(output: unknown): {
           title: vc.title,
           subtitle: typeof vc.subtitle === "string" ? vc.subtitle : undefined,
           mode: vc.mode === "budgets" ? "budgets" : "breakdown",
-          currencySymbol: typeof vc.currencySymbol === "string" ? vc.currencySymbol : "₹",
+          currencySymbol:
+            typeof vc.currencySymbol === "string" ? vc.currencySymbol : getActiveCurrencySymbol(),
           items: vc.items as NonNullable<ToolExecutionStep["visualCard"]>["items"],
         },
       };
@@ -105,7 +116,10 @@ function extractOutputDetails(output: unknown): {
           typeof record.defaultCategory === "string" ? record.defaultCategory : "groceries",
         defaultDescription:
           typeof record.defaultDescription === "string" ? record.defaultDescription : "",
-        currencySymbol: typeof record.currencySymbol === "string" ? record.currencySymbol : "₹",
+        currencySymbol:
+          typeof record.currencySymbol === "string"
+            ? record.currencySymbol
+            : getActiveCurrencySymbol(),
       },
     };
   }
@@ -126,6 +140,8 @@ function extractOutputDetails(output: unknown): {
         title: typeof record.title === "string" ? record.title : undefined,
         message: typeof record.message === "string" ? record.message : undefined,
         actionSummary: record.actionSummary,
+        actionType: typeof record.actionType === "string" ? record.actionType : undefined,
+        targetId: typeof record.targetId === "string" ? record.targetId : undefined,
         confirmLabel: typeof record.confirmLabel === "string" ? record.confirmLabel : undefined,
         cancelLabel: typeof record.cancelLabel === "string" ? record.cancelLabel : undefined,
         tone: record.tone === "destructive" ? "destructive" : "default",
@@ -190,7 +206,7 @@ function extractOutputDetails(output: unknown): {
     };
   }
 
-  for (const key of ["transactions", "incomes", "budgets", "goals"] as const) {
+  for (const key of ["transactions", "incomes", "budgets", "goals", "notifications"] as const) {
     const list = record[key];
     if (Array.isArray(list)) {
       return { resultCount: list.length, summary, mutated };
@@ -405,37 +421,50 @@ export function useNemoChat(isAuthenticated: boolean) {
             const details = extractOutputDetails(output);
             if (details.mutated) {
               void useFinanceStore.getState().refreshAll();
+              void useNotificationsStore.getState().refreshNotifications();
             }
             setMessages((prev) =>
               prev.map((msg) => {
                 if (msg.id !== assistantId) return msg;
+                const existingSteps = msg.toolSteps ?? [];
+                const alreadyHasPendingConfirmation = existingSteps.some(
+                  (s) =>
+                    s.toolCallId !== toolCallId &&
+                    s.status === "awaiting_confirmation" &&
+                    !s.confirmation?.resolved,
+                );
+                const ignoreDuplicateConfirm = Boolean(
+                  details.requiresConfirmation && alreadyHasPendingConfirmation,
+                );
                 return {
                   ...msg,
                   ...(details.quickReplies ? { quickReplies: details.quickReplies } : {}),
-                  toolSteps: (msg.toolSteps ?? []).map((step) =>
-                    step.toolCallId === toolCallId
-                      ? {
-                          ...step,
-                          status: details.requiresConfirmation
-                            ? "awaiting_confirmation"
-                            : details.requiresSelection
-                              ? "awaiting_selection"
-                              : details.requiresAmountInput
-                                ? "awaiting_amount_input"
-                                : details.requiresQuickTransaction
-                                  ? "awaiting_quick_transaction"
-                                  : "completed",
-                          resultCount: details.resultCount,
-                          summary: details.summary,
-                          sources: details.sources,
-                          confirmation: details.confirmation ?? step.confirmation,
-                          selection: details.selection ?? step.selection,
-                          amountInput: details.amountInput ?? step.amountInput,
-                          visualCard: details.visualCard ?? step.visualCard,
-                          quickTransaction: details.quickTransaction ?? step.quickTransaction,
-                        }
-                      : step,
-                  ),
+                  toolSteps: ignoreDuplicateConfirm
+                    ? existingSteps.filter((s) => s.toolCallId !== toolCallId)
+                    : existingSteps.map((step) =>
+                        step.toolCallId === toolCallId
+                          ? {
+                              ...step,
+                              status: details.requiresConfirmation
+                                ? "awaiting_confirmation"
+                                : details.requiresSelection
+                                  ? "awaiting_selection"
+                                  : details.requiresAmountInput
+                                    ? "awaiting_amount_input"
+                                    : details.requiresQuickTransaction
+                                      ? "awaiting_quick_transaction"
+                                      : "completed",
+                              resultCount: details.resultCount,
+                              summary: details.summary,
+                              sources: details.sources,
+                              confirmation: details.confirmation ?? step.confirmation,
+                              selection: details.selection ?? step.selection,
+                              amountInput: details.amountInput ?? step.amountInput,
+                              visualCard: details.visualCard ?? step.visualCard,
+                              quickTransaction: details.quickTransaction ?? step.quickTransaction,
+                            }
+                          : step,
+                      ),
                 };
               }),
             );
@@ -543,7 +572,9 @@ export function useNemoChat(isAuthenticated: boolean) {
 
   const respondToConfirmation = useCallback(
     async (messageId: string, toolCallId: string, approved: boolean) => {
+      if (isStreaming || hasRunningTool) return;
       let actionSummary = "this action";
+      let targetId: string | undefined;
       setMessages((prev) =>
         prev.map((msg) => {
           if (msg.id !== messageId) return msg;
@@ -553,6 +584,9 @@ export function useNemoChat(isAuthenticated: boolean) {
               if (step.toolCallId !== toolCallId) return step;
               if (step.confirmation?.actionSummary) {
                 actionSummary = step.confirmation.actionSummary;
+              }
+              if (step.confirmation?.targetId) {
+                targetId = step.confirmation.targetId;
               }
               return {
                 ...step,
@@ -567,17 +601,18 @@ export function useNemoChat(isAuthenticated: boolean) {
         }),
       );
 
+      const idSuffix = targetId ? ` (id: ${targetId})` : "";
       const prompt = approved
-        ? `Confirmed. Please proceed immediately (with confirmed=true): ${actionSummary}`
+        ? `Confirmed. Please proceed immediately (with confirmed=true): ${actionSummary}${idSuffix}`
         : `Cancelled. Do not proceed with: ${actionSummary}`;
       await sendMessage(prompt);
     },
-    [sendMessage],
+    [hasRunningTool, isStreaming, sendMessage],
   );
 
   const respondToSelection = useCallback(
     async (messageId: string, toolCallId: string, selectedLabels: string[]) => {
-      if (selectedLabels.length === 0) return;
+      if (selectedLabels.length === 0 || isStreaming || hasRunningTool) return;
 
       let selectionTitle = "Selection";
       setMessages((prev) =>
@@ -607,15 +642,15 @@ export function useNemoChat(isAuthenticated: boolean) {
           : `Selected for "${selectionTitle}": ${selectedLabels.join(", ")}`;
       await sendMessage(prompt);
     },
-    [sendMessage],
+    [hasRunningTool, isStreaming, sendMessage],
   );
 
   const respondToAmountInput = useCallback(
     async (messageId: string, toolCallId: string, amount: number) => {
-      if (!Number.isFinite(amount) || amount <= 0) return;
+      if (!Number.isFinite(amount) || amount <= 0 || isStreaming || hasRunningTool) return;
 
       let title = "Amount";
-      let symbol = "₹";
+      let symbol = getActiveCurrencySymbol();
       setMessages((prev) =>
         prev.map((msg) => {
           if (msg.id !== messageId) return msg;
@@ -640,7 +675,7 @@ export function useNemoChat(isAuthenticated: boolean) {
 
       await sendMessage(`Entered amount for "${title}": ${symbol}${amount}`);
     },
-    [sendMessage],
+    [hasRunningTool, isStreaming, sendMessage],
   );
 
   const respondToQuickTransaction = useCallback(
@@ -654,8 +689,10 @@ export function useNemoChat(isAuthenticated: boolean) {
         description: string;
       },
     ) => {
-      if (payload.amount <= 0 || !payload.description.trim()) return;
-      let symbol = "₹";
+      if (payload.amount <= 0 || !payload.description.trim() || isStreaming || hasRunningTool) {
+        return;
+      }
+      let symbol = getActiveCurrencySymbol();
       setMessages((prev) =>
         prev.map((msg) => {
           if (msg.id !== messageId) return msg;
@@ -681,7 +718,7 @@ export function useNemoChat(isAuthenticated: boolean) {
         `Log ${payload.type} of ${symbol}${payload.amount} for "${payload.description.trim()}" in category ${payload.category}.`,
       );
     },
-    [sendMessage],
+    [hasRunningTool, isStreaming, sendMessage],
   );
 
   return {

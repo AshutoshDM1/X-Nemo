@@ -11,6 +11,7 @@ import {
   lt,
   type MonthlyExpensesMap,
   savingsGoals,
+  sql,
   transactions,
   userPreferences,
 } from "../../db/index.js";
@@ -338,7 +339,8 @@ export async function getFinanceSummary(userId: string, month?: string) {
 
   const categoryTotals = new Map<string, number>();
   for (const tx of activeExpenseTx) {
-    categoryTotals.set(tx.category, (categoryTotals.get(tx.category) ?? 0) + tx.amount);
+    const key = tx.category.trim().toLowerCase();
+    categoryTotals.set(key, (categoryTotals.get(key) ?? 0) + tx.amount);
   }
 
   const expenseBreakdown = Array.from(categoryTotals.entries())
@@ -351,8 +353,8 @@ export async function getFinanceSummary(userId: string, month?: string) {
     .sort((a, b) => b.amount - a.amount);
 
   const budgetStatus = userBudgets.map((b) => {
-    const spent =
-      b.category === "overall" ? totalMonthlyExpenses : (categoryTotals.get(b.category) ?? 0);
+    const key = b.category.trim().toLowerCase();
+    const spent = key === "overall" ? totalMonthlyExpenses : (categoryTotals.get(key) ?? 0);
     const remaining = b.monthlyLimit - spent;
     const percent = b.monthlyLimit > 0 ? Math.round((spent / b.monthlyLimit) * 1000) / 10 : 0;
     return {
@@ -457,7 +459,7 @@ export async function listTransactions(userId: string, query: TransactionsQueryI
     conditions.push(eq(transactions.type, query.type));
   }
   if (query.category) {
-    conditions.push(eq(transactions.category, query.category));
+    conditions.push(sql`lower(${transactions.category}) = ${query.category.trim().toLowerCase()}`);
   }
 
   if (query.period === "this_month") {
@@ -481,6 +483,7 @@ export async function listTransactions(userId: string, query: TransactionsQueryI
 export async function createTransaction(userId: string, input: CreateTransactionInput) {
   const parsedDate = input.date ? new Date(input.date) : new Date();
   const validDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+  const normalizedCategory = input.category.trim().toLowerCase();
 
   const [created] = await db
     .insert(transactions)
@@ -488,7 +491,7 @@ export async function createTransaction(userId: string, input: CreateTransaction
       userId,
       type: input.type,
       amount: input.amount,
-      category: input.category,
+      category: normalizedCategory,
       description: input.description,
       date: validDate,
       isEstimated: false,
@@ -501,7 +504,9 @@ export async function createTransaction(userId: string, input: CreateTransaction
   if (input.type === "expense") {
     const summary = await getFinanceSummary(userId);
     const matching = summary.budgetStatus.find(
-      (b) => (b.category === input.category || b.category === "overall") && b.percent >= 80,
+      (b) =>
+        (b.category.trim().toLowerCase() === normalizedCategory || b.category === "overall") &&
+        b.percent >= 80,
     );
     if (matching) {
       budgetAlert = {
@@ -531,7 +536,7 @@ export async function updateTransaction(userId: string, id: string, input: Updat
     .set({
       ...(input.type !== undefined ? { type: input.type } : {}),
       ...(input.amount !== undefined ? { amount: input.amount } : {}),
-      ...(input.category !== undefined ? { category: input.category } : {}),
+      ...(input.category !== undefined ? { category: input.category.trim().toLowerCase() } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
       ...(validDate !== undefined ? { date: validDate } : {}),
       isEstimated: false,
@@ -581,15 +586,22 @@ export async function listBudgets(userId: string) {
 }
 
 export async function upsertBudget(userId: string, input: UpsertBudgetInput) {
+  const normalizedCategory = input.category.trim().toLowerCase();
   const [existing] = await db
     .select()
     .from(budgets)
-    .where(and(eq(budgets.userId, userId), eq(budgets.category, input.category)));
+    .where(
+      and(eq(budgets.userId, userId), sql`lower(${budgets.category}) = ${normalizedCategory}`),
+    );
 
   if (existing) {
     const [updated] = await db
       .update(budgets)
-      .set({ monthlyLimit: input.monthlyLimit, updatedAt: new Date() })
+      .set({
+        category: normalizedCategory,
+        monthlyLimit: input.monthlyLimit,
+        updatedAt: new Date(),
+      })
       .where(eq(budgets.id, existing.id))
       .returning();
     return updated;
@@ -599,7 +611,7 @@ export async function upsertBudget(userId: string, input: UpsertBudgetInput) {
     .insert(budgets)
     .values({
       userId,
-      category: input.category,
+      category: normalizedCategory,
       monthlyLimit: input.monthlyLimit,
     })
     .returning();

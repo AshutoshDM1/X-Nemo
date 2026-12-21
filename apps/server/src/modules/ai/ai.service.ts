@@ -1,6 +1,5 @@
 import {
   convertToModelMessages,
-  generateText,
   type ModelMessage,
   modelMessageSchema,
   Output,
@@ -14,7 +13,6 @@ import {
 import type { Response } from "express";
 import { z } from "zod";
 import {
-  AI_MODEL_FALLBACK_CHAIN,
   AI_PROVIDER_NAME,
   aiTools,
   createFinanceTools,
@@ -23,9 +21,9 @@ import {
   createNotificationTools,
   createUserTools,
   DEFAULT_AI_MODEL_ID,
+  generateTextWithFallback,
   getDefaultModel,
   getFallbackModelIds,
-  getModelById,
   getTranscriptionModel,
   isAiGatewayConfigured,
   isTavilyConfigured,
@@ -53,7 +51,7 @@ const DEFAULT_NEMO_INSTRUCTIONS = [
   "INTERACTIVE UI TOOLS: Use `requestQuickTransaction` when the user wants to log a transaction without giving amount/category/description; use `requestAmountInput` when they want to set a budget or goal contribution without specifying an amount; use `showFinancialVisualCard` right after `getBudgetStatus` or `getFinancialSummary` when showing budget progress or spending breakdowns.",
   "QUICK-REPLY PILLS: At the end of normal informational or conversational replies (when you are NOT calling `requestConfirmation`, `requestSelection`, `requestAmountInput`, or `requestQuickTransaction`), call `suggestQuickReplies` with 2 concise, relevant follow-up options so the user can tap to continue instead of typing.",
   "When the user gives a clear, unambiguous, low-risk request (e.g. 'log 100 for chips'), execute the appropriate tool directly. Prefer a single batched tool call over repeated calls (e.g., omit `category` in `getTransactions` to inspect all categories at once, and pass `items` to `upsertBudget` when setting budgets for multiple categories).",
-  "HUMAN-IN-THE-LOOP CONFIRMATION (MANDATORY): NEVER ask for confirmation, permission, or yes/no approval in plain text (never write 'Should I proceed?', 'Would you like me to...?', or 'Are you sure?'). Whenever an action needs user approval—including ALL deletes (`deleteTransaction`, `deleteIncome`, `deleteBudget`, `deleteGoal`), updating or replacing existing budgets/goals/settings, high-value or ambiguous transactions, bulk edits, or whenever you want to confirm before acting—you MUST call `requestConfirmation` first and wait for the user's Confirm button click before executing the write tool. For deletes, also use `confirmed: false` first and only pass `confirmed: true` after `requestConfirmation` is confirmed.",
+  "HUMAN-IN-THE-LOOP CONFIRMATION (MANDATORY): NEVER ask for confirmation, permission, or yes/no approval in plain text (never write 'Should I proceed?', 'Would you like me to...?', or 'Are you sure?'). Whenever an action needs user approval—including ALL deletes (`deleteTransaction`, `deleteIncome`, `deleteBudget`, `deleteGoal`), updating or replacing existing budgets/goals/settings, high-value or ambiguous transactions, bulk edits, or whenever you want to confirm before acting—call `requestConfirmation` ONCE first and wait for the user's Confirm button click before executing the write tool. Do NOT also call `delete*` with `confirmed: false` on the same turn. When the user confirms ('Confirmed. Please proceed...'), immediately execute the delete/write tool with `confirmed: true`.",
   "DYNAMIC MULTI-OPTION SELECTION (MANDATORY): Whenever you need the user to pick from 2-8 choices (e.g., choosing a category, picking which record to modify, selecting budget actions, or choosing preferences), ALWAYS call `requestSelection` (`single` or `multiple` mode) instead of listing options in plain text.",
   "INTERACTIVE TURN RULE: When you call `requestSelection` or `requestConfirmation`, the user has NOT answered yet—the interactive card is only just being displayed to them. Keep your accompanying text to ONE brief sentence introducing the card (e.g. 'Please confirm below:'), and NEVER assume or invent what the user selected or confirmed.",
   "Never invent financial figures or transactions the user has not shared.",
@@ -148,18 +146,36 @@ async function buildUserFinancialContext(userId: string): Promise<string> {
   }
 }
 
+function getCurrencySymbolFromCode(currency?: string | null): string {
+  switch (currency) {
+    case "INR":
+      return "₹";
+    case "EUR":
+      return "€";
+    case "GBP":
+      return "£";
+    default:
+      return "$";
+  }
+}
+
 async function buildGenerationOptions(input: AiTextRequestInput, userId?: string) {
   const model = getDefaultModel();
   const promptTarget = await resolvePromptTarget(input);
-  const [financialContext, memoryResult] = userId
-    ? await Promise.all([buildUserFinancialContext(userId), buildUserMemoryContext(userId)])
-    : ["", { contextText: "", count: 0 }];
+  const [financialContext, memoryResult, userProfile] = userId
+    ? await Promise.all([
+        buildUserFinancialContext(userId),
+        buildUserMemoryContext(userId),
+        getOrCreateFinancialProfile(userId).catch(() => null),
+      ])
+    : ["", { contextText: "", count: 0 }, null];
+  const currencySymbol = getCurrencySymbolFromCode(userProfile?.currency);
 
   const rawTools = userId
     ? {
         ...aiTools,
         ...createFinanceTools(userId),
-        ...createInteractionTools(),
+        ...createInteractionTools(currencySymbol),
         ...createNotificationTools(userId),
         ...createUserTools(userId),
         ...createMemoryTools(userId, input.conversationId),
@@ -211,35 +227,17 @@ export function getAiStatus() {
   };
 }
 
-function isRetryableModelError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  return /rate limit|429|GatewayRateLimitError|quota|overloaded|503|unavailable/i.test(msg);
-}
-
 export async function generateAiText(input: AiTextRequestInput, userId?: string) {
   const options = await buildGenerationOptions(input, userId);
-  let lastError: unknown;
+  const { model: _ignored, ...restOptions } = options;
+  const { result, modelId } = await generateTextWithFallback(restOptions, "GenerateText");
 
-  for (const modelId of AI_MODEL_FALLBACK_CHAIN) {
-    try {
-      const result = await generateText({
-        ...options,
-        model: getModelById(modelId),
-      });
-      return {
-        text: result.text,
-        model: modelId,
-        finishReason: result.finishReason,
-        usage: result.usage,
-      };
-    } catch (err) {
-      lastError = err;
-      if (!isRetryableModelError(err)) throw err;
-      console.warn(`Model ${modelId} failed with retryable error, trying next fallback...`);
-    }
-  }
-
-  throw lastError;
+  return {
+    text: result.text,
+    model: modelId,
+    finishReason: result.finishReason,
+    usage: result.usage,
+  };
 }
 
 export async function streamAiChat(
@@ -266,6 +264,7 @@ export async function streamAiChat(
 
   const result = streamText({
     ...options,
+    maxRetries: 1,
     providerOptions: {
       gateway: {
         models: getFallbackModelIds(),
@@ -288,7 +287,13 @@ export async function streamAiChat(
         }
       }
 
-      if (userId && latestUserText && text.trim()) {
+      const isControlReply =
+        Boolean(latestUserText) &&
+        /^(Confirmed\. Please proceed|Cancelled\. Do not proceed|Selected for "|Entered amount for ")/i.test(
+          latestUserText ?? "",
+        );
+
+      if (userId && latestUserText && text.trim() && !isControlReply) {
         void enqueueMemoryExtraction({
           userId,
           conversationId: input.conversationId,
@@ -366,29 +371,15 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
     `Latest user transcript: "${input.transcript}"`,
   ].join("\n\n");
 
-  let output: z.infer<typeof onboardingVoiceExtractionSchema> | null = null;
-  let lastVoiceErr: unknown;
-
-  for (const modelId of AI_MODEL_FALLBACK_CHAIN) {
-    try {
-      const res = await generateText({
-        model: getModelById(modelId),
-        output: Output.object({ schema: onboardingVoiceExtractionSchema }),
-        prompt,
-        temperature: 0.2,
-      });
-      output = res.output;
-      break;
-    } catch (err) {
-      lastVoiceErr = err;
-      if (!isRetryableModelError(err)) throw err;
-      console.warn(`Voice onboarding model ${modelId} hit retryable error, trying fallback...`);
-    }
-  }
-
-  if (!output) {
-    throw lastVoiceErr;
-  }
+  const { result: voiceRes } = await generateTextWithFallback(
+    {
+      output: Output.object({ schema: onboardingVoiceExtractionSchema }),
+      prompt,
+      temperature: 0.2,
+    },
+    "VoiceOnboarding",
+  );
+  const output = voiceRes.output as z.infer<typeof onboardingVoiceExtractionSchema>;
 
   const extractedFields: Record<string, unknown> = {};
   if (output.ageRange) extractedFields.ageRange = output.ageRange;

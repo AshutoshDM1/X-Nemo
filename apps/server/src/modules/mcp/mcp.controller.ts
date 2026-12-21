@@ -1,16 +1,47 @@
+import { timingSafeEqual } from "node:crypto";
 import { fromNodeHeaders } from "better-auth/node";
 import type { NextFunction, Request, Response } from "express";
 import { auth } from "../../auth/index.js";
 import { and, db, eq, gt, session as sessionTable, user } from "../../db/index.js";
 import { AppError } from "../../middleware/error-handler.js";
-import { handleMcpRpc, type JsonRpcRequest } from "./mcp.service.js";
+import { getAuthSession } from "../../middleware/require-auth.js";
+import { getValidatedBody } from "../../middleware/validate.js";
+import { type CreateMcpKeyInput, mcpKeyIdParamSchema } from "./mcp.schema.js";
+import {
+  authenticateMcpApiKey,
+  createUserMcpKey,
+  getMcpServerMetadata,
+  handleMcpRpc,
+  type JsonRpcRequest,
+  listUserMcpKeys,
+  revokeUserMcpKey,
+} from "./mcp.service.js";
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+function extractMcpToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    if (token) return token;
+  }
+  const apiKeyHeader = req.headers["x-api-key"];
+  if (typeof apiKeyHeader === "string" && apiKeyHeader.trim()) {
+    return apiKeyHeader.trim();
+  }
+  return null;
+}
 
 async function resolveMcpUserId(req: Request): Promise<string> {
   const configuredApiKey = process.env.NEMO_MCP_API_KEY?.trim();
-  const authHeader = req.headers.authorization;
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+  const candidateToken = extractMcpToken(req);
 
-  if (configuredApiKey && bearerToken && bearerToken === configuredApiKey) {
+  if (configuredApiKey && candidateToken && constantTimeEquals(candidateToken, configuredApiKey)) {
     const headerUserId = req.headers["x-nemo-user-id"];
     if (typeof headerUserId === "string" && headerUserId.trim()) {
       const [found] = await db
@@ -30,11 +61,16 @@ async function resolveMcpUserId(req: Request): Promise<string> {
     );
   }
 
-  if (bearerToken) {
+  if (candidateToken) {
+    const keyUserId = await authenticateMcpApiKey(candidateToken);
+    if (keyUserId) {
+      return keyUserId;
+    }
+
     const [tokenSession] = await db
       .select({ userId: sessionTable.userId })
       .from(sessionTable)
-      .where(and(eq(sessionTable.token, bearerToken), gt(sessionTable.expiresAt, new Date())))
+      .where(and(eq(sessionTable.token, candidateToken), gt(sessionTable.expiresAt, new Date())))
       .limit(1);
 
     if (tokenSession) {
@@ -82,14 +118,39 @@ export async function handleMcpPost(req: Request, res: Response, next: NextFunct
 }
 
 export function handleMcpInfo(_req: Request, res: Response) {
+  const meta = getMcpServerMetadata();
   res.status(200).json({
-    name: "nemo-finance-mcp",
-    version: "1.0.0",
-    transport: "streamable-http",
-    endpoint: "/mcp",
+    name: meta.name,
+    version: meta.version,
+    transport: meta.transport,
+    endpoint: meta.endpoint,
   });
 }
 
 export function handleMcpDelete(_req: Request, res: Response) {
   res.status(204).end();
+}
+
+export function getMcpInfoHandler(_req: Request, res: Response): void {
+  res.json(getMcpServerMetadata());
+}
+
+export async function listMcpKeysHandler(req: Request, res: Response): Promise<void> {
+  const { user: authUser } = getAuthSession(req);
+  const keys = await listUserMcpKeys(authUser.id);
+  res.json({ keys });
+}
+
+export async function createMcpKeyHandler(req: Request, res: Response): Promise<void> {
+  const { user: authUser } = getAuthSession(req);
+  const { name } = getValidatedBody<CreateMcpKeyInput>(req);
+  const created = await createUserMcpKey(authUser.id, name);
+  res.status(201).json(created);
+}
+
+export async function revokeMcpKeyHandler(req: Request, res: Response): Promise<void> {
+  const { user: authUser } = getAuthSession(req);
+  const { id } = mcpKeyIdParamSchema.parse(req.params);
+  const deleted = await revokeUserMcpKey(authUser.id, id);
+  res.json({ deleted: true, id: deleted.id });
 }

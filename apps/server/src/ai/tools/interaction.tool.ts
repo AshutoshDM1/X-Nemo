@@ -15,7 +15,7 @@ const selectionOptionSchema = z.object({
  * Interactive UI tools for Human-in-the-Loop (HITL) confirmations and dynamic
  * single/multi-option selections rendered directly inside the mobile chat.
  */
-export function createInteractionTools() {
+export function createInteractionTools(defaultCurrencySymbol = "$") {
   return {
     requestConfirmation: tool({
       description:
@@ -135,7 +135,7 @@ export function createInteractionTools() {
           .max(80)
           .describe("Short prompt title (e.g. 'Set grocery budget')."),
         description: z.string().max(160).optional(),
-        currencySymbol: z.string().min(1).max(4).default("₹"),
+        currencySymbol: z.string().min(1).max(4).default(defaultCurrencySymbol),
         presets: z
           .array(z.number().positive())
           .min(2)
@@ -161,7 +161,7 @@ export function createInteractionTools() {
         title: z.string().min(2).max(80),
         subtitle: z.string().max(120).optional(),
         mode: z.enum(["budgets", "breakdown"]),
-        currencySymbol: z.string().min(1).max(4).default("₹"),
+        currencySymbol: z.string().min(1).max(4).default(defaultCurrencySymbol),
         items: z
           .array(
             z.object({
@@ -195,7 +195,7 @@ export function createInteractionTools() {
         defaultType: z.enum(["expense", "income"]).optional().default("expense"),
         defaultCategory: z.string().max(40).optional(),
         defaultDescription: z.string().max(120).optional(),
-        currencySymbol: z.string().min(1).max(4).default("₹"),
+        currencySymbol: z.string().min(1).max(4).default(defaultCurrencySymbol),
       }),
       execute: async ({
         title,

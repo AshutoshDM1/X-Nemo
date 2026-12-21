@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { Button, Tabs } from "heroui-native";
+import { Button, Dialog, Tabs } from "heroui-native";
 import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -17,6 +17,13 @@ import { GoalsTabView } from "../components/goals-tab-view";
 import { TransactionsTabView } from "../components/transactions-tab-view";
 
 type HubTab = "transactions" | "budgets" | "goals";
+
+type PendingDelete =
+  | { kind: "transaction"; id: string; label: string }
+  | { kind: "income"; id: string; label: string }
+  | { kind: "majorExpense"; category: string; label: string }
+  | { kind: "budget"; id: string; label: string }
+  | { kind: "goal"; id: string; label: string };
 
 const HUB_TABS: ReadonlyArray<{ id: HubTab; label: string }> = [
   { id: "transactions", label: "Transactions" },
@@ -55,6 +62,8 @@ export function TransactionsScreen() {
   const [majorExpenseModalOpen, setMajorExpenseModalOpen] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -72,6 +81,29 @@ export function TransactionsScreen() {
       setBudgetModalOpen(true);
     } else {
       setGoalModalOpen(true);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      if (pendingDelete.kind === "transaction") {
+        await removeTransaction(pendingDelete.id);
+      } else if (pendingDelete.kind === "income") {
+        await removeIncome(pendingDelete.id);
+      } else if (pendingDelete.kind === "majorExpense") {
+        const next = { ...(summary?.majorExpenses ?? {}) };
+        next[pendingDelete.category] = 0;
+        await saveMajorExpenses(next);
+      } else if (pendingDelete.kind === "budget") {
+        await removeBudget(pendingDelete.id);
+      } else {
+        await removeGoal(pendingDelete.id);
+      }
+      setPendingDelete(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -148,15 +180,28 @@ export function TransactionsScreen() {
               setEditingTx(tx);
               setTxModalOpen(true);
             }}
-            onRemoveTransaction={(id) => void removeTransaction(id)}
-            onOpenAddIncome={() => setIncomeModalOpen(true)}
-            onRemoveIncome={(id) => void removeIncome(id)}
-            onOpenAddMajorExpense={() => setMajorExpenseModalOpen(true)}
-            onRemoveMajorExpense={(cat) => {
-              const next = { ...(summary?.majorExpenses ?? {}) };
-              next[cat] = 0;
-              void saveMajorExpenses(next);
+            onRemoveTransaction={(id) => {
+              const tx = transactions.find((t) => t.id === id);
+              const label = tx
+                ? tx.isEstimated
+                  ? tx.description.replace(/^Estimated\s+/i, "")
+                  : tx.description
+                : "this transaction";
+              setPendingDelete({ kind: "transaction", id, label });
             }}
+            onOpenAddIncome={() => setIncomeModalOpen(true)}
+            onRemoveIncome={(id) => {
+              const inc = incomes.find((i) => i.id === id);
+              setPendingDelete({
+                kind: "income",
+                id,
+                label: inc?.source ?? "this income source",
+              });
+            }}
+            onOpenAddMajorExpense={() => setMajorExpenseModalOpen(true)}
+            onRemoveMajorExpense={(cat) =>
+              setPendingDelete({ kind: "majorExpense", category: cat, label: cat })
+            }
             onOpenImportStatement={() => router.push("/onboarding/statement")}
           />
         ) : null}
@@ -166,7 +211,14 @@ export function TransactionsScreen() {
             currency={currency}
             summary={summary}
             onOpenSetBudget={() => setBudgetModalOpen(true)}
-            onRemoveBudget={(id) => void removeBudget(id)}
+            onRemoveBudget={(id) => {
+              const budget = summary?.budgetStatus.find((b) => b.id === id);
+              const label =
+                budget?.category === "overall"
+                  ? "overall budget"
+                  : `${budget?.category ?? "this"} budget`;
+              setPendingDelete({ kind: "budget", id, label });
+            }}
           />
         ) : null}
 
@@ -177,7 +229,10 @@ export function TransactionsScreen() {
             isMutating={isMutating}
             onOpenNewGoal={() => setGoalModalOpen(true)}
             onContributeGoal={(goalId, amt) => void addGoalContribution(goalId, amt)}
-            onRemoveGoal={(goalId) => void removeGoal(goalId)}
+            onRemoveGoal={(goalId) => {
+              const goal = summary?.savingsGoals.find((g) => g.id === goalId);
+              setPendingDelete({ kind: "goal", id: goalId, label: goal?.title ?? "this goal" });
+            }}
           />
         ) : null}
       </ScrollView>
@@ -227,6 +282,60 @@ export function TransactionsScreen() {
           await saveMajorExpenses(next);
         }}
       />
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog
+        isOpen={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setPendingDelete(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay />
+          <Dialog.Content className="rounded-3xl bg-white p-5">
+            <View className="gap-4">
+              <View className="flex-row items-center justify-between">
+                <Dialog.Title className="font-sans text-[18px] font-bold text-[#111827]">
+                  Delete Item?
+                </Dialog.Title>
+                <Dialog.Close />
+              </View>
+
+              <Dialog.Description className="font-sans text-[13px] leading-5 text-[#4B5563]">
+                Delete "{pendingDelete?.label}"? This cannot be undone.
+              </Dialog.Description>
+
+              <View className="flex-row gap-2.5 pt-1">
+                <Button
+                  variant="outline"
+                  size="md"
+                  isDisabled={isDeleting}
+                  onPress={() => setPendingDelete(null)}
+                  className="h-11 flex-1 rounded-full border-[#E5E7EB]"
+                >
+                  <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
+                    Cancel
+                  </Button.Label>
+                </Button>
+                <Button
+                  variant="danger"
+                  size="md"
+                  isDisabled={isDeleting}
+                  onPress={() => void handleConfirmDelete()}
+                  className="h-11 flex-1 rounded-full bg-[#EB3B3B]"
+                >
+                  <Button.Label
+                    numberOfLines={1}
+                    className="font-sans text-[13px] font-semibold text-white"
+                  >
+                    {isDeleting ? "Deleting..." : "Delete"}
+                  </Button.Label>
+                </Button>
+              </View>
+            </View>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog>
     </SafeAreaView>
   );
 }

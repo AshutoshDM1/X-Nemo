@@ -1,5 +1,5 @@
-import { generateText, Output } from "ai";
-import { getDefaultModel } from "../../ai/client.js";
+import { Output } from "ai";
+import { generateTextWithFallback } from "../../ai/index.js";
 import { and, db, desc, eq, userMemories } from "../../db/index.js";
 import type { MemoryCategory, UserMemory } from "../../db/schema/memory.js";
 import { AppError } from "../../middleware/error-handler.js";
@@ -157,35 +157,49 @@ export async function extractMemoriesFromTurn(params: {
       ? existing.map((m) => `- id=${m.id} [${m.category}]: ${m.content}`).join("\n")
       : "(none)";
 
-  const result = await generateText({
-    model: getDefaultModel(),
-    output: Output.object({
-      schema: memoryExtractionSchema,
-    }),
-    temperature: 0.1,
-    system: [
-      "You are a silent background memory extractor for Nemo, a personal finance companion.",
-      "Inspect the latest user message (and assistant reply for context) and extract ONLY durable, reusable facts, preferences, financial habits, goals, or constraints about the user.",
-      "Rules:",
-      "- Write concise third-person statements (e.g., 'User prefers conservative index funds', 'User pays rent of 15000 on the 5th of every month').",
-      "- Do NOT store ephemeral one-off questions (e.g., 'what is USD to INR today?'), greetings, or sensitive secrets (passwords, PINs, card numbers).",
-      "- Do NOT duplicate facts already in Existing Memories. If an existing memory needs correction or refinement, emit action='update' with its exact memoryId.",
-      "- If nothing durable is worth storing, return an empty operations array.",
-    ].join("\n"),
-    prompt: [
-      "Existing Memories:",
-      existingBlock,
-      "",
-      `Latest User Message: ${userText}`,
-      `Assistant Reply: ${params.assistantText.slice(0, 1000)}`,
-    ].join("\n"),
-  });
+  const { result } = await generateTextWithFallback(
+    {
+      output: Output.object({
+        schema: memoryExtractionSchema,
+      }),
+      temperature: 0.1,
+      system: [
+        "You are a silent background memory extractor for Nemo, a personal finance companion.",
+        "Inspect the latest user message (and assistant reply for context) and extract ONLY durable, reusable facts, preferences, financial habits, goals, or constraints about the user.",
+        "Rules:",
+        "- Write concise third-person statements (e.g., 'User prefers conservative index funds', 'User pays rent of 15000 on the 5th of every month').",
+        "- Do NOT store ephemeral one-off questions (e.g., 'what is USD to INR today?'), greetings, or sensitive secrets (passwords, PINs, card numbers).",
+        "- Do NOT duplicate facts already in Existing Memories. If an existing memory needs correction or refinement, emit action='update' with its exact memoryId.",
+        "- If nothing durable is worth storing, return an empty operations array.",
+      ].join("\n"),
+      prompt: [
+        "Existing Memories:",
+        existingBlock,
+        "",
+        `Latest User Message: ${userText}`,
+        `Assistant Reply: ${params.assistantText.slice(0, 1000)}`,
+      ].join("\n"),
+    },
+    "MemoryExtract",
+  );
+
+  const ops = (
+    result.output as {
+      operations: Array<{
+        action: string;
+        memoryId?: string | null;
+        content: string;
+        category: string;
+        importance: number;
+      }>;
+    }
+  ).operations;
 
   let created = 0;
   let updated = 0;
   const existingIds = new Set(existing.map((m) => m.id));
 
-  for (const op of result.output.operations) {
+  for (const op of ops) {
     if (op.action === "update" && op.memoryId && existingIds.has(op.memoryId)) {
       await updateUserMemory(params.userId, op.memoryId, {
         content: op.content,

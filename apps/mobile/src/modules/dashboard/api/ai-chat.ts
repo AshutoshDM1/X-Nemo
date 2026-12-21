@@ -36,6 +36,8 @@ export type ToolExecutionStep = {
     title?: string;
     message?: string;
     actionSummary: string;
+    actionType?: string;
+    targetId?: string;
     confirmLabel?: string;
     cancelLabel?: string;
     tone?: "default" | "destructive";

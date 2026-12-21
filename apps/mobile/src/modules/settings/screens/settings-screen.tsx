@@ -8,6 +8,7 @@ import {
   Autobrightness,
   Bell,
   ChevronRight,
+  Cpu,
   DollarCircle,
   MemoCheck,
   Shield,
@@ -364,6 +365,39 @@ export function SettingsScreen() {
                     </View>
                   </View>
                   <ChevronRight size={16} color="#6B7280" />
+                </View>
+              </PressableFeedback>
+
+              <PressableFeedback
+                onPress={() => router.push("/settings/mcp" as Href)}
+                accessibilityRole="button"
+                accessibilityLabel="Configure MCP Server and API Keys"
+                className="overflow-hidden rounded-2xl p-1"
+              >
+                <PressableFeedback.Highlight />
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1 flex-row items-center gap-3.5">
+                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#BFE3FF]">
+                      <Cpu size={19} color="#111827" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="font-sans text-[14px] font-semibold text-[#111827]">
+                        MCP Server & API Keys
+                      </Text>
+                    </View>
+                  </View>
+                  <View className="flex-row items-center gap-1.5">
+                    <Chip
+                      size="sm"
+                      variant="soft"
+                      className="rounded-full bg-[#111827] px-2.5 py-0.5"
+                    >
+                      <Chip.Label className="font-sans text-[11px] font-semibold text-white">
+                        API
+                      </Chip.Label>
+                    </Chip>
+                    <ChevronRight size={16} color="#6B7280" />
+                  </View>
                 </View>
               </PressableFeedback>
 

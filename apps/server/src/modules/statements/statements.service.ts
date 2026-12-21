@@ -1,6 +1,6 @@
-import { generateText, Output } from "ai";
+import { Output } from "ai";
 import { extractText } from "unpdf";
-import { getDefaultModel } from "../../ai/index.js";
+import { generateTextWithFallback } from "../../ai/index.js";
 import { and, db, eq, incomes, transactions } from "../../db/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import { getFinanceSummary } from "../finance/finance.service.js";
@@ -65,25 +65,26 @@ export async function parseBankStatementPdf(
       ? `${extractedText.slice(0, MAX_STATEMENT_CHARS)}\n[TRUNCATED]`
       : extractedText;
 
-  const model = getDefaultModel();
-
-  const { output } = await generateText({
-    model,
-    output: Output.object({ schema: statementExtractionSchema }),
-    system: [
-      "You are a precise financial data extractor for Nemo.",
-      "Extract all individual bank transactions from the provided bank statement text.",
-      "Rules:",
-      "- Convert all dates to YYYY-MM-DD (if year is missing, infer from statement period).",
-      "- Amounts must always be positive numbers; use `type: 'income'` for credits/deposits/salary and `type: 'expense'` for debits/purchases/bills/withdrawals.",
-      "- Categorize each transaction accurately by merchant/source into one of: housing, groceries, transportation, utilities, shopping, entertainment, subscriptions, healthcare, income, other.",
-      "- Merchant categorization hints: Amazon/Flipkart/Myntra/e-commerce/retail -> shopping; Swiggy/Zomato/BigBasket/Blinkit/supermarkets -> groceries; electricity/water/gas/broadband/mobile recharge -> utilities; rent/landlord -> housing; Netflix/Spotify/Apple/SaaS -> subscriptions; Uber/Ola/metro/fuel -> transportation.",
-      "- For `suggestedIncomeSources`, include ONLY clear non-UPI company/employer salary or payroll direct deposits (e.g., 'ACME CORP SALARY', 'NEFT PAYROLL'). NEVER include any UPI transaction (e.g. 'UPI/...', '@ok...', '@ybl...', peer-to-peer transfers, or refunds).",
-      "- Ignore running balance columns, headers, footers, and page numbers.",
-      "- Compute summary totals accurately from the extracted transactions, list top spending categories, detect recurring subscriptions if any, and write a concise 1-2 sentence summary note.",
-    ].join("\n"),
-    prompt: `File: ${fileName}\nPages: ${pageCount}\n\nStatement Text:\n${clippedText}`,
-  });
+  const { result: parseRes } = await generateTextWithFallback(
+    {
+      output: Output.object({ schema: statementExtractionSchema }),
+      system: [
+        "You are a precise financial data extractor for Nemo.",
+        "Extract all individual bank transactions from the provided bank statement text.",
+        "Rules:",
+        "- Convert all dates to YYYY-MM-DD (if year is missing, infer from statement period).",
+        "- Amounts must always be positive numbers; use `type: 'income'` for credits/deposits/salary and `type: 'expense'` for debits/purchases/bills/withdrawals.",
+        "- Categorize each transaction accurately by merchant/source into one of: housing, groceries, transportation, utilities, shopping, entertainment, subscriptions, healthcare, income, other.",
+        "- Merchant categorization hints: Amazon/Flipkart/Myntra/e-commerce/retail -> shopping; Swiggy/Zomato/BigBasket/Blinkit/supermarkets -> groceries; electricity/water/gas/broadband/mobile recharge -> utilities; rent/landlord -> housing; Netflix/Spotify/Apple/SaaS -> subscriptions; Uber/Ola/metro/fuel -> transportation.",
+        "- For `suggestedIncomeSources`, include ONLY clear non-UPI company/employer salary or payroll direct deposits (e.g., 'ACME CORP SALARY', 'NEFT PAYROLL'). NEVER include any UPI transaction (e.g. 'UPI/...', '@ok...', '@ybl...', peer-to-peer transfers, or refunds).",
+        "- Ignore running balance columns, headers, footers, and page numbers.",
+        "- Compute summary totals accurately from the extracted transactions, list top spending categories, detect recurring subscriptions if any, and write a concise 1-2 sentence summary note.",
+      ].join("\n"),
+      prompt: `File: ${fileName}\nPages: ${pageCount}\n\nStatement Text:\n${clippedText}`,
+    },
+    "StatementParse",
+  );
+  const output = parseRes.output as StatementExtractionResult;
 
   const filteredSuggestedIncomeSources = (output.suggestedIncomeSources ?? []).filter(
     (s) => !/\bupi\b|@/i.test(s.source) && !/\bupi\b|@/i.test(s.reason),
@@ -114,7 +115,7 @@ export async function confirmStatementTransactions(userId: string, input: Confir
         userId,
         type: item.type,
         amount: item.amount,
-        category: item.category,
+        category: item.category.trim().toLowerCase(),
         description: item.description,
         date: validDate,
         isEstimated: false,

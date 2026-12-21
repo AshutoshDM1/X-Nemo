@@ -24,6 +24,7 @@ type ChatComposerProps = {
   recordingSeconds?: number;
   onAttachPress: () => void;
   onMicPress: () => void;
+  onVoiceModePress?: () => void;
   onCancelRecording?: () => void;
   onConfirmRecording?: () => void;
 };
@@ -110,6 +111,7 @@ export function ChatComposer({
   recordingSeconds = 0,
   onAttachPress,
   onMicPress,
+  onVoiceModePress,
   onCancelRecording,
   onConfirmRecording,
 }: ChatComposerProps) {
@@ -122,6 +124,10 @@ export function ChatComposer({
     }
     if (hasText) {
       onSend();
+      return;
+    }
+    if (onVoiceModePress) {
+      onVoiceModePress();
       return;
     }
     onMicPress();

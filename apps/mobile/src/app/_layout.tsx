@@ -16,12 +16,14 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { HeroUINativeProvider } from "heroui-native";
-import { useEffect } from "react";
-import { useColorScheme } from "react-native";
+import { useEffect, useRef } from "react";
+import { Platform, useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { syncExpoPushToken, syncScheduledReminders } from "@/lib/notifications";
 import { AuthProvider, useAuth } from "@/modules/auth";
 import { NotificationPopup, useNotificationsStore } from "@/modules/notifications";
 import { useOnboardingStore } from "@/modules/onboarding";
+import { getUserPreferences } from "@/modules/settings/api/user.api";
 
 SplashScreen.preventAutoHideAsync();
 WebBrowser.maybeCompleteAuthSession();
@@ -45,10 +47,30 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
   const topSegment = segments[0];
   const isAuthRoute = !topSegment || AUTH_ROUTES.has(topSegment);
   const isOnboardingRoute = topSegment === "onboarding";
+  const pendingNotificationRef = useRef<{ route: string; notificationId?: string } | null>(null);
+  const hasSyncedPushRef = useRef(false);
 
   useEffect(() => {
+    if (Platform.OS !== "web") {
+      void Notifications.getLastNotificationResponseAsync().then((response) => {
+        const data = response?.notification.request.content.data;
+        const targetRoute = data?.route;
+        if (typeof targetRoute === "string" && targetRoute.startsWith("/")) {
+          pendingNotificationRef.current = {
+            route: targetRoute,
+            notificationId:
+              typeof data?.notificationId === "string" ? data.notificationId : undefined,
+          };
+        }
+      });
+    }
+
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      const targetRoute = response.notification.request.content.data?.route;
+      const data = response.notification.request.content.data;
+      if (typeof data?.notificationId === "string") {
+        void useNotificationsStore.getState().markAsRead(data.notificationId);
+      }
+      const targetRoute = data?.route;
       if (typeof targetRoute === "string" && targetRoute.startsWith("/")) {
         router.push(targetRoute as Href);
       }
@@ -58,6 +80,7 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
 
   useEffect(() => {
     if (!user) {
+      hasSyncedPushRef.current = false;
       reset();
       useNotificationsStore.getState().reset();
       return;
@@ -67,6 +90,21 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
     }
     void useNotificationsStore.getState().refreshNotifications();
   }, [hasLoaded, isProfileLoading, loadProfile, reset, user]);
+
+  useEffect(() => {
+    if (!user || !hasLoaded || profile?.onboardingCompleted !== true || hasSyncedPushRef.current) {
+      return;
+    }
+    hasSyncedPushRef.current = true;
+    void getUserPreferences()
+      .then(async (prefs) => {
+        await syncScheduledReminders(prefs);
+        if (prefs.notificationsEnabled) {
+          await syncExpoPushToken(prefs.expoPushToken);
+        }
+      })
+      .catch(() => {});
+  }, [hasLoaded, profile?.onboardingCompleted, user]);
 
   useEffect(() => {
     if (isLoading || !navigationState?.key) {
@@ -95,6 +133,15 @@ function RootLayoutNav({ colorScheme }: { colorScheme: ReturnType<typeof useColo
     } else if (isAuthRoute) {
       router.replace("/dashboard");
       return;
+    }
+
+    if (isOnboardingCompleted && pendingNotificationRef.current) {
+      const pending = pendingNotificationRef.current;
+      pendingNotificationRef.current = null;
+      if (pending.notificationId) {
+        void useNotificationsStore.getState().markAsRead(pending.notificationId);
+      }
+      router.push(pending.route as Href);
     }
 
     SplashScreen.hideAsync().catch(() => {});

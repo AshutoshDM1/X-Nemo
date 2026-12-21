@@ -149,7 +149,7 @@ export function SignUpScreen() {
               value={password}
               error={fieldErrors.password}
               onChangeText={(value) => {
-                setPassword(value);
+                setPassword(value.replace(/\s+/g, ""));
                 setFieldErrors((prev) => ({ ...prev, password: undefined }));
                 setError(null);
               }}
@@ -165,7 +165,7 @@ export function SignUpScreen() {
               value={confirmPassword}
               error={fieldErrors.confirmPassword}
               onChangeText={(value) => {
-                setConfirmPassword(value);
+                setConfirmPassword(value.replace(/\s+/g, ""));
                 setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
                 setError(null);
               }}

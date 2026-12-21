@@ -175,7 +175,7 @@ export async function completeOnboarding(
           type: "expense",
           amount,
           category,
-          description: `Estimated ${EXPENSE_CATEGORY_LABELS[category] ?? category}`,
+          description: EXPENSE_CATEGORY_LABELS[category] ?? category,
           date: now,
           isEstimated: true,
           source: "onboarding",

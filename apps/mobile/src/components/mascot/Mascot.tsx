@@ -145,7 +145,7 @@ export function Mascot({
         <Svg
           width={size}
           height={size}
-          viewBox={`0 0 ${MASCOT_VIEWBOX_SIZE} ${MASCOT_VIEWBOX_SIZE}`}
+          viewBox={`-18 -18 ${MASCOT_VIEWBOX_SIZE + 36} ${MASCOT_VIEWBOX_SIZE + 36}`}
         >
           <Body
             haloOpacity={haloOpacity}

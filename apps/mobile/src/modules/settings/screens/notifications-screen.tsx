@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, Bell, BellRing, Calendar, ChartTrend, Sparkles } from "reicon-react-native";
-import { syncScheduledReminders } from "@/lib/notifications";
+import { syncExpoPushToken, syncScheduledReminders } from "@/lib/notifications";
 import { getUserPreferences, type UserPreferences, updateUserPreferences } from "../api/user.api";
 
 export function NotificationsScreen() {
@@ -56,6 +56,12 @@ export function NotificationsScreen() {
       const updated = await updateUserPreferences({ [key]: value });
       setPrefs(updated);
       await syncScheduledReminders(updated);
+      if (updated.notificationsEnabled) {
+        const token = await syncExpoPushToken(updated.expoPushToken);
+        if (token && token !== updated.expoPushToken) {
+          setPrefs((prev) => (prev ? { ...prev, expoPushToken: token } : prev));
+        }
+      }
     } catch {
       setPrefs(prefs);
     }
@@ -127,6 +133,9 @@ export function NotificationsScreen() {
                 <Switch
                   isSelected={masterEnabled}
                   onSelectedChange={(val) => void handleToggle("notificationsEnabled", val)}
+                  animation={{
+                    backgroundColor: { value: ["#D1D5DB", "#111827"] },
+                  }}
                 />
               </View>
             </View>
@@ -156,6 +165,9 @@ export function NotificationsScreen() {
                   isDisabled={!masterEnabled}
                   isSelected={prefs?.budgetReminders ?? true}
                   onSelectedChange={(val) => void handleToggle("budgetReminders", val)}
+                  animation={{
+                    backgroundColor: { value: ["#D1D5DB", "#111827"] },
+                  }}
                 />
               </View>
 
@@ -174,6 +186,9 @@ export function NotificationsScreen() {
                   isDisabled={!masterEnabled}
                   isSelected={prefs?.goalReminders ?? true}
                   onSelectedChange={(val) => void handleToggle("goalReminders", val)}
+                  animation={{
+                    backgroundColor: { value: ["#D1D5DB", "#111827"] },
+                  }}
                 />
               </View>
 
@@ -192,6 +207,9 @@ export function NotificationsScreen() {
                   isDisabled={!masterEnabled}
                   isSelected={prefs?.spendingAlerts ?? true}
                   onSelectedChange={(val) => void handleToggle("spendingAlerts", val)}
+                  animation={{
+                    backgroundColor: { value: ["#D1D5DB", "#111827"] },
+                  }}
                 />
               </View>
 
@@ -210,6 +228,9 @@ export function NotificationsScreen() {
                   isDisabled={!masterEnabled}
                   isSelected={prefs?.monthlySummary ?? true}
                   onSelectedChange={(val) => void handleToggle("monthlySummary", val)}
+                  animation={{
+                    backgroundColor: { value: ["#D1D5DB", "#111827"] },
+                  }}
                 />
               </View>
             </View>

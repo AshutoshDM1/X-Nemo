@@ -1,8 +1,10 @@
 import { Button, Chip, Spinner } from "heroui-native";
-import { useCallback, useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { FileText, Mic, MicOff, Pen } from "reicon-react-native";
+import Svg, { Circle } from "react-native-svg";
+import { Check, FileText, Logout, Mic, MicOff, Pen } from "reicon-react-native";
 import { Mascot, type MascotState } from "@/components/mascot";
 import { extractOnboardingFromVoice, type OnboardingPayload } from "../api/finance.api";
 import { useHandsFreeVoice } from "../hooks/use-hands-free-voice";
@@ -11,31 +13,77 @@ type VoiceOnboardingViewProps = {
   currentPayload: OnboardingPayload;
   isSaving: boolean;
   isEditMode: boolean;
+  errorMsg?: string | null;
   onApplyExtracted: (extracted: OnboardingPayload) => Promise<void>;
   onSwitchToManual: () => void;
   onUploadStatement: () => void;
   onFinish: () => Promise<void>;
   onCloseEdit: () => void;
+  onLogout: () => Promise<void>;
 };
 
 const INITIAL_NEMO_MESSAGE =
-  "Hi! I'm listening. Tell me a bit about yourself — your job, monthly income, main expenses, and what you'd like to save for.";
+  "Hi! Let's set up your profile one question at a time. First, what's your age range, employment status, and occupation?";
+
+const WAVE_WEIGHTS = [0.45, 0.85, 1.0, 0.75, 0.5] as const;
+
+function VoiceWaveBar({
+  audioLevel,
+  weight,
+  active,
+}: {
+  audioLevel: number;
+  weight: number;
+  active: boolean;
+}) {
+  const height = useSharedValue(4);
+
+  useEffect(() => {
+    const target = active ? Math.max(4, Math.round(4 + audioLevel * 14 * weight)) : 4;
+    height.value = withTiming(target, { duration: 100 });
+  }, [active, audioLevel, height, weight]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    height: height.value,
+  }));
+
+  return (
+    <Animated.View
+      style={animatedStyle}
+      className={`w-[2.5px] rounded-full ${active ? "bg-[#111827]" : "bg-[#9CA3AF]"}`}
+    />
+  );
+}
+
+function VoiceWaveBars({ audioLevel, active }: { audioLevel: number; active: boolean }) {
+  return (
+    <View className="h-4 flex-row items-center gap-[2.5px]">
+      {WAVE_WEIGHTS.map((weight, idx) => (
+        <VoiceWaveBar key={`wave-${idx}`} audioLevel={audioLevel} weight={weight} active={active} />
+      ))}
+    </View>
+  );
+}
 
 export function VoiceOnboardingView({
   currentPayload,
   isSaving,
   isEditMode,
+  errorMsg,
   onApplyExtracted,
   onSwitchToManual,
   onUploadStatement,
   onFinish,
   onCloseEdit,
+  onLogout,
 }: VoiceOnboardingViewProps) {
   const [nemoReply, setNemoReply] = useState(INITIAL_NEMO_MESSAGE);
   const [lastTranscript, setLastTranscript] = useState<string | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const [isReadyToFinish, setIsReadyToFinish] = useState(false);
+  const [savingsExplicitlyCaptured, setSavingsExplicitlyCaptured] = useState(false);
   const [replyPulse, setReplyPulse] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleTranscript = useCallback(
     async (transcript: string) => {
@@ -43,6 +91,9 @@ export function VoiceOnboardingView({
       setIsExtracting(true);
       try {
         const result = await extractOnboardingFromVoice(transcript, currentPayload);
+        if (typeof result.extractedFields.currentSavings === "number") {
+          setSavingsExplicitlyCaptured(true);
+        }
         await onApplyExtracted(result.extractedFields);
         setNemoReply(result.replyText);
         if (result.isCompleteSuggestion) {
@@ -63,84 +114,166 @@ export function VoiceOnboardingView({
     status,
     isPaused,
     audioLevel,
-    hasMetering,
     voiceError,
     togglePause,
+    pauseMic,
     retryListening,
     submitCurrentChunk,
   } = useHandsFreeVoice({
-    enabled: !isSaving,
+    enabled: true,
     onTranscript: handleTranscript,
   });
 
   const mascotState: MascotState = useMemo(() => {
+    if (isReadyToFinish && isPaused) return "happy";
+    if (isPaused) return "sleeping";
     if (status === "error") return "error";
     if (isExtracting || status === "processing") return "thinking";
     if (replyPulse) return isReadyToFinish ? "happy" : "speaking";
     if (status === "speech_detected" || status === "listening") return "listening";
     return "idle";
-  }, [isExtracting, isReadyToFinish, replyPulse, status]);
+  }, [isExtracting, isPaused, isReadyToFinish, replyPulse, status]);
 
   const statusLabel = useMemo(() => {
-    if (status === "error") return "Microphone unavailable";
-    if (isExtracting || status === "processing") return "Nemo is updating your profile...";
-    if (isPaused) return "Mic paused";
-    if (status === "speech_detected") return "Listening to you...";
-    if (status === "listening") return "Mic open — speak anytime";
+    if (isPaused) return "Paused · Tap to resume";
+    if (status === "error") return "Mic error · Tap to retry";
+    if (isExtracting || status === "processing") return "Updating profile...";
+    if (status === "speech_detected") return "Listening";
+    if (status === "listening") return "Listening";
     return "Ready";
   }, [isExtracting, isPaused, status]);
 
-  const capturedEntries = useMemo(() => {
-    const items: { label: string; value: string }[] = [];
+  const checklistItems = useMemo(() => {
     const currency = currentPayload.currency || "USD";
-
-    if (currentPayload.ageRange) items.push({ label: "Age", value: currentPayload.ageRange });
-    if (currentPayload.employmentStatus) {
-      items.push({ label: "Employment", value: currentPayload.employmentStatus });
-    }
-    if (currentPayload.occupation) {
-      items.push({ label: "Occupation", value: currentPayload.occupation });
-    }
-    if (currentPayload.monthlyIncome && currentPayload.monthlyIncome > 0) {
-      items.push({
-        label: "Income",
-        value: `${currency} ${currentPayload.monthlyIncome.toLocaleString()}${
-          currentPayload.payFrequency ? ` / ${currentPayload.payFrequency}` : ""
-        }`,
-      });
-    }
-    if (currentPayload.primaryIncomeSource) {
-      items.push({ label: "Source", value: currentPayload.primaryIncomeSource });
-    }
-    if (currentPayload.currentSavings && currentPayload.currentSavings > 0) {
-      items.push({
-        label: "Savings",
-        value: `${currency} ${currentPayload.currentSavings.toLocaleString()}`,
-      });
-    }
-    if (currentPayload.existingDebt && currentPayload.existingDebt > 0) {
-      items.push({
-        label: "Debt",
-        value: `${currency} ${currentPayload.existingDebt.toLocaleString()}`,
-      });
-    }
-
     const expenses = currentPayload.monthlyExpenses ?? {};
-    for (const [key, amount] of Object.entries(expenses)) {
-      if (typeof amount === "number" && amount > 0) {
-        items.push({
-          label: key.charAt(0).toUpperCase() + key.slice(1),
-          value: `${currency} ${amount.toLocaleString()}/mo`,
-        });
-      }
-    }
+    const expenseEntries = Object.entries(expenses).filter(
+      ([, amount]) => typeof amount === "number" && amount > 0,
+    );
+    const totalExpenses = expenseEntries.reduce((sum, [, amount]) => sum + (amount ?? 0), 0);
+    const goals = currentPayload.financialGoals ?? [];
+    const challenges = currentPayload.financialChallenges ?? [];
 
-    return items;
-  }, [currentPayload]);
+    return [
+      {
+        key: "ageRange",
+        label: "Age Range",
+        value: currentPayload.ageRange || null,
+        captured: Boolean(currentPayload.ageRange),
+      },
+      {
+        key: "employmentStatus",
+        label: "Employment",
+        value: currentPayload.employmentStatus || null,
+        captured: Boolean(currentPayload.employmentStatus),
+      },
+      {
+        key: "occupation",
+        label: "Occupation",
+        value: currentPayload.occupation || null,
+        captured: Boolean(currentPayload.occupation),
+      },
+      {
+        key: "monthlyIncome",
+        label: "Monthly Income",
+        value:
+          currentPayload.monthlyIncome && currentPayload.monthlyIncome > 0
+            ? `${currency} ${currentPayload.monthlyIncome.toLocaleString()}`
+            : null,
+        captured: Boolean(currentPayload.monthlyIncome && currentPayload.monthlyIncome > 0),
+      },
+      {
+        key: "primaryIncomeSource",
+        label: "Income Source",
+        value: currentPayload.primaryIncomeSource || null,
+        captured: Boolean(currentPayload.primaryIncomeSource),
+      },
+      {
+        key: "payFrequency",
+        label: "Pay Cycle",
+        value: currentPayload.payFrequency || null,
+        captured: Boolean(
+          currentPayload.payFrequency &&
+            currentPayload.monthlyIncome &&
+            currentPayload.monthlyIncome > 0,
+        ),
+      },
+      {
+        key: "currentSavings",
+        label: "Current Savings",
+        value:
+          typeof currentPayload.currentSavings === "number" &&
+          (currentPayload.currentSavings > 0 || savingsExplicitlyCaptured)
+            ? `${currency} ${currentPayload.currentSavings.toLocaleString()}`
+            : null,
+        captured:
+          typeof currentPayload.currentSavings === "number" &&
+          (currentPayload.currentSavings > 0 || savingsExplicitlyCaptured),
+      },
+      {
+        key: "monthlyExpenses",
+        label: "Monthly Expenses",
+        value:
+          totalExpenses > 0
+            ? `${currency} ${totalExpenses.toLocaleString()}/mo (${expenseEntries.length})`
+            : null,
+        captured: totalExpenses > 0,
+      },
+      {
+        key: "financialGoals",
+        label: "Financial Goals",
+        value: goals.length > 0 ? goals.join(", ") : null,
+        captured: goals.length > 0,
+      },
+      {
+        key: "financialChallenges",
+        label: "Challenges",
+        value: challenges.length > 0 ? challenges.join(", ") : null,
+        captured: challenges.length > 0,
+      },
+    ];
+  }, [currentPayload, savingsExplicitlyCaptured]);
 
-  const goals = currentPayload.financialGoals ?? [];
-  const challenges = currentPayload.financialChallenges ?? [];
-  const hasAnyExtracted = capturedEntries.length > 0 || goals.length > 0 || challenges.length > 0;
+  const capturedCount = useMemo(
+    () => checklistItems.filter((item) => item.captured).length,
+    [checklistItems],
+  );
+
+  const preExpenseRequiredReady = useMemo(() => {
+    const requiredKeys = new Set([
+      "ageRange",
+      "employmentStatus",
+      "occupation",
+      "monthlyIncome",
+      "primaryIncomeSource",
+      "payFrequency",
+      "currentSavings",
+      "financialGoals",
+      "financialChallenges",
+    ]);
+    return checklistItems
+      .filter((item) => requiredKeys.has(item.key))
+      .every((item) => item.captured);
+  }, [checklistItems]);
+
+  const allRequiredReady = useMemo(
+    () => checklistItems.every((item) => item.captured),
+    [checklistItems],
+  );
+
+  useEffect(() => {
+    if (!allRequiredReady) return;
+    const timer = setTimeout(() => {
+      pauseMic();
+      setIsReadyToFinish(true);
+      setNemoReply(
+        "All 10 profile details are captured! Tap Upload PDF below to import your bank statement, or tap Continue to finish.",
+      );
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [allRequiredReady, pauseMic]);
+
+  const canUploadPdf = preExpenseRequiredReady || allRequiredReady || isReadyToFinish;
+  const canContinue = allRequiredReady;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top", "bottom"]}>
@@ -151,6 +284,19 @@ export function VoiceOnboardingView({
         </Text>
 
         <View className="flex-row items-center gap-2">
+          {isEditMode ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onPress={onCloseEdit}
+              className="h-9 rounded-full bg-[#F3F4F6] px-3.5"
+            >
+              <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
+                Close
+              </Button.Label>
+            </Button>
+          ) : null}
+
           <Button
             variant="secondary"
             size="sm"
@@ -163,32 +309,61 @@ export function VoiceOnboardingView({
             </Button.Label>
           </Button>
 
-          {isEditMode ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onPress={onCloseEdit}
-              className="h-9 rounded-full bg-[#F3F4F6] px-3.5"
-            >
-              <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
-                Close
-              </Button.Label>
-            </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => void onFinish()}
-              isDisabled={isSaving}
-              className="h-9 rounded-full px-3"
-            >
-              <Button.Label className="font-sans text-[12px] font-semibold text-[#6B7280]">
-                Skip
-              </Button.Label>
-            </Button>
-          )}
+          <Pressable
+            onPress={() => setMenuOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="More options"
+            className="h-9 w-9 items-center justify-center rounded-full bg-[#F3F4F6] active:opacity-75"
+          >
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+              <Circle cx={12} cy={5} r={2} fill="#111827" />
+              <Circle cx={12} cy={12} r={2} fill="#111827" />
+              <Circle cx={12} cy={19} r={2} fill="#111827" />
+            </Svg>
+          </Pressable>
         </View>
       </View>
+
+      <Modal
+        visible={menuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuOpen(false)}
+      >
+        <Pressable onPress={() => setMenuOpen(false)} className="flex-1 bg-black/20">
+          <View className="items-end px-5 pt-14">
+            <View
+              style={{
+                shadowColor: "#111827",
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.14,
+                shadowRadius: 16,
+                elevation: 8,
+              }}
+              className="w-48 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white py-1.5"
+            >
+              <Pressable
+                onPress={() => {
+                  setMenuOpen(false);
+                  void onLogout();
+                }}
+                className="flex-row items-center gap-2.5 px-4 py-3 active:bg-[#FEE2E2]/50"
+              >
+                <Logout size={16} color="#DC2626" />
+                <Text className="font-sans text-[14px] font-semibold text-[#DC2626]">Log Out</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
+
+      {errorMsg ? (
+        <View className="mx-5 mb-1 rounded-2xl bg-[#FEE2E2] px-3.5 py-2">
+          <Text className="font-sans text-center text-[12px] font-medium text-[#DC2626]">
+            {errorMsg}
+          </Text>
+        </View>
+      ) : null}
 
       <ScrollView
         className="flex-1 px-5"
@@ -199,17 +374,50 @@ export function VoiceOnboardingView({
         <View className="items-center justify-center pt-2">
           <Mascot size={188} state={mascotState} audioLevel={audioLevel} interactive={false} />
 
-          <View className="mt-3 flex-row items-center gap-2 rounded-full bg-[#F5F5F7] px-3.5 py-1.5">
-            {isExtracting || status === "processing" ? (
-              <Spinner size="sm" color="#111827" />
-            ) : isPaused ? (
-              <MicOff size={14} color="#6B7280" />
-            ) : (
-              <Mic size={14} color={status === "speech_detected" ? "#111827" : "#6B7280"} />
-            )}
-            <Text className="font-sans text-[12px] font-semibold text-[#111827]">
-              {statusLabel}
-            </Text>
+          <View className="mt-3 flex-row items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onPress={status === "error" ? retryListening : togglePause}
+              isDisabled={isExtracting || status === "processing"}
+              className={`h-10 rounded-full px-4 ${
+                isPaused ? "bg-[#F3F4F6]" : "border border-[#E5E7EB] bg-[#F5F5F7]"
+              }`}
+            >
+              {isExtracting || status === "processing" ? (
+                <Spinner size="sm" color="#111827" />
+              ) : isPaused ? (
+                <MicOff size={15} color="#6B7280" />
+              ) : status === "error" ? (
+                <Mic size={15} color="#DC2626" />
+              ) : (
+                <>
+                  <View className="h-3 w-3 rounded-[3px] bg-[#EF4444]" />
+                  <VoiceWaveBars
+                    audioLevel={audioLevel}
+                    active={status === "speech_detected" || audioLevel > 0.08}
+                  />
+                </>
+              )}
+              <Button.Label className="font-sans text-[12.5px] font-semibold text-[#111827]">
+                {statusLabel}
+              </Button.Label>
+            </Button>
+
+            {!isPaused &&
+            !isExtracting &&
+            (status === "listening" || status === "speech_detected") ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onPress={() => void submitCurrentChunk()}
+                className="h-10 rounded-full bg-[#111827] px-4"
+              >
+                <Button.Label className="font-sans text-[12.5px] font-semibold text-white">
+                  Send
+                </Button.Label>
+              </Button>
+            ) : null}
           </View>
         </View>
 
@@ -243,108 +451,65 @@ export function VoiceOnboardingView({
           </View>
         ) : null}
 
-        {/* Mic Controls */}
-        <View className="flex-row items-center justify-center gap-2.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            onPress={togglePause}
-            isDisabled={isExtracting || status === "processing"}
-            className="h-10 rounded-full bg-[#F3F4F6] px-4"
-          >
-            {isPaused ? <Mic size={15} color="#111827" /> : <MicOff size={15} color="#111827" />}
-            <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
-              {isPaused ? "Resume Mic" : "Pause Mic"}
-            </Button.Label>
-          </Button>
-
-          {!hasMetering && !isPaused && (status === "listening" || status === "speech_detected") ? (
-            <Button
-              variant="primary"
-              size="sm"
-              onPress={() => void submitCurrentChunk()}
-              className="h-10 rounded-full bg-[#111827] px-4"
-            >
-              <Button.Label className="font-sans text-[13px] font-semibold text-white">
-                Send Speech
-              </Button.Label>
-            </Button>
-          ) : null}
-        </View>
-
-        {/* Live Extracted Output */}
-        {hasAnyExtracted ? (
-          <View className="gap-3.5 rounded-3xl bg-[#F5F5F7] p-5">
-            <Text className="font-sans text-[14px] font-bold text-[#111827]">Captured Profile</Text>
-
-            {capturedEntries.length > 0 ? (
-              <View className="flex-row flex-wrap gap-2">
-                {capturedEntries.map((entry) => (
-                  <View
-                    key={`${entry.label}-${entry.value}`}
-                    className="rounded-2xl bg-white px-3 py-2"
-                  >
-                    <Text className="font-sans text-[10.5px] font-medium text-[#6B7280]">
-                      {entry.label}
-                    </Text>
-                    <Text className="font-sans text-[13px] font-semibold text-[#111827]">
-                      {entry.value}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-
-            {goals.length > 0 ? (
-              <View className="gap-1.5">
-                <Text className="font-sans text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
-                  Goals
-                </Text>
-                <View className="flex-row flex-wrap gap-1.5">
-                  {goals.map((g) => (
-                    <Chip key={g} size="sm" variant="soft" className="rounded-full bg-white px-2.5">
-                      <Chip.Label className="font-sans text-[12px] font-medium text-[#111827]">
-                        {g}
-                      </Chip.Label>
-                    </Chip>
-                  ))}
-                </View>
-              </View>
-            ) : null}
-
-            {challenges.length > 0 ? (
-              <View className="gap-1.5">
-                <Text className="font-sans text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
-                  Challenges
-                </Text>
-                <View className="flex-row flex-wrap gap-1.5">
-                  {challenges.map((c) => (
-                    <Chip key={c} size="sm" variant="soft" className="rounded-full bg-white px-2.5">
-                      <Chip.Label className="font-sans text-[12px] font-medium text-[#111827]">
-                        {c}
-                      </Chip.Label>
-                    </Chip>
-                  ))}
-                </View>
-              </View>
-            ) : null}
+        {/* Live Extracted Profile Checklist */}
+        <View className="gap-3 rounded-3xl bg-[#F5F5F7] p-5">
+          <View className="flex-row items-center justify-between">
+            <Text className="font-sans text-[15px] font-bold text-[#111827]">Captured Profile</Text>
+            <Chip size="sm" variant="soft" className="rounded-full bg-white px-2.5">
+              <Chip.Label className="font-sans text-[11px] font-semibold text-[#111827]">
+                {capturedCount}/{checklistItems.length}
+              </Chip.Label>
+            </Chip>
           </View>
-        ) : null}
+
+          <View className="flex-row flex-wrap gap-2">
+            {checklistItems.map((item) => (
+              <View
+                key={item.key}
+                className={`min-w-[47%] flex-1 rounded-2xl border px-3 py-2.5 ${
+                  item.captured ? "border-[#86EFAC] bg-[#DCFCE7]" : "border-[#E5E7EB] bg-white/70"
+                }`}
+              >
+                <View className="flex-row items-center justify-between gap-1.5">
+                  <Text
+                    numberOfLines={1}
+                    className={`font-sans text-[11px] font-medium ${
+                      item.captured ? "text-[#065F46]" : "text-[#9CA3AF]"
+                    }`}
+                  >
+                    {item.label}
+                  </Text>
+                  {item.captured ? <Check size={13} color="#059669" /> : null}
+                </View>
+                <Text
+                  numberOfLines={1}
+                  className={`font-sans mt-0.5 text-[13px] ${
+                    item.captured ? "font-bold text-[#111827]" : "font-medium text-[#9CA3AF]"
+                  }`}
+                >
+                  {item.value ?? "Pending"}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
       </ScrollView>
 
       {/* Bottom Action Bar */}
-      <View className="flex-row items-center gap-2.5 bg-white px-5 pt-2 pb-4">
+      <View className="flex-row items-center gap-3 bg-white px-5 pt-2 pb-4">
         <Button
           variant="secondary"
           size="lg"
           onPress={onUploadStatement}
-          isDisabled={isSaving}
-          className="h-[52px] flex-1 rounded-full bg-[#F3F4F6]"
+          isDisabled={isSaving || !canUploadPdf}
+          className={`h-[52px] flex-[1.2] rounded-full bg-[#F3F4F6] px-4 ${
+            !canUploadPdf ? "opacity-45" : ""
+          }`}
         >
           <FileText size={16} color="#111827" />
           <Button.Label
             numberOfLines={1}
-            className="font-sans text-[13px] font-semibold text-[#111827]"
+            className="font-sans text-[13.5px] font-semibold text-[#111827]"
           >
             Upload PDF
           </Button.Label>
@@ -354,14 +519,16 @@ export function VoiceOnboardingView({
           variant="primary"
           size="lg"
           onPress={() => void onFinish()}
-          isDisabled={isSaving}
-          className="h-[52px] flex-[2] rounded-full bg-[#111827]"
+          isDisabled={isSaving || !canContinue}
+          className={`h-[52px] flex-[1.6] rounded-full bg-[#111827] px-5 ${
+            !canContinue ? "opacity-40" : ""
+          }`}
         >
           <Button.Label
             numberOfLines={1}
             className="font-sans text-[14px] font-semibold text-white"
           >
-            {isSaving ? "Saving..." : isReadyToFinish ? "Finish Setup" : "Save & Continue"}
+            {isSaving ? "Saving..." : "Continue"}
           </Button.Label>
         </Button>
       </View>

@@ -129,7 +129,7 @@ export function LoginScreen() {
               value={password}
               error={fieldErrors.password}
               onChangeText={(value) => {
-                setPassword(value);
+                setPassword(value.replace(/\s+/g, ""));
                 setFieldErrors((prev) => ({ ...prev, password: undefined }));
                 setError(null);
               }}

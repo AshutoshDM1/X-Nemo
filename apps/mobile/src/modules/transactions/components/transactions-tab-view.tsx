@@ -1,4 +1,4 @@
-import { Button, Chip, PressableFeedback, Spinner } from "heroui-native";
+import { Button, PressableFeedback, Spinner } from "heroui-native";
 import { ScrollView, Text, View } from "react-native";
 import { ArrowDownLeft, ArrowUpRight, Plus, Trash9, Wallet } from "reicon-react-native";
 import type { FinanceSummary, IncomeRecord, TransactionRecord } from "@/modules/finance";
@@ -166,43 +166,39 @@ export function TransactionsTabView({
                       {badge.icon}
                     </View>
                     <View className="flex-1">
-                      <View className="flex-row items-center gap-1.5">
-                        <Text
-                          numberOfLines={1}
-                          className="font-sans text-[14px] font-semibold text-[#111827]"
-                        >
-                          {tx.description}
-                        </Text>
-                        {tx.isEstimated ? (
-                          <Chip
-                            size="sm"
-                            variant="soft"
-                            className="rounded-full bg-white px-1.5 py-0"
-                          >
-                            <Chip.Label className="font-sans text-[9px] text-[#6B7280]">
-                              Est.
-                            </Chip.Label>
-                          </Chip>
-                        ) : null}
-                      </View>
                       <Text
                         numberOfLines={1}
-                        className="font-sans text-[12px] capitalize text-[#6B7280]"
+                        className="font-sans text-[14px] font-semibold text-[#111827]"
+                      >
+                        {tx.isEstimated
+                          ? tx.description.replace(/^Estimated\s+/i, "")
+                          : tx.description}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        className="font-sans mt-0.5 text-[12px] capitalize text-[#6B7280]"
                       >
                         {tx.category}
                       </Text>
                     </View>
                   </View>
 
-                  <View className="flex-row items-center gap-1">
-                    <Text
-                      className={`font-sans text-[14px] font-bold ${
-                        isIncome ? "text-[#10B981]" : "text-[#111827]"
-                      }`}
-                    >
-                      {isIncome ? "+" : "-"}
-                      {formatMoney(tx.amount, currency)}
-                    </Text>
+                  <View className="shrink-0 flex-row items-center gap-1">
+                    <View className="items-end">
+                      <Text
+                        className={`font-sans text-[14px] font-bold ${
+                          isIncome ? "text-[#10B981]" : "text-[#111827]"
+                        }`}
+                      >
+                        {isIncome ? "+" : "-"}
+                        {formatMoney(tx.amount, currency)}
+                      </Text>
+                      {tx.isEstimated ? (
+                        <Text className="font-sans mt-0.5 text-[10.5px] font-medium text-[#9CA3AF]">
+                          Estimated
+                        </Text>
+                      ) : null}
+                    </View>
 
                     <Button
                       isIconOnly
@@ -223,51 +219,55 @@ export function TransactionsTabView({
       </View>
 
       {/* Recurring Income Sources */}
-      <View className="gap-3.5 rounded-3xl bg-[#F5F5F7] p-5">
-        <View className="flex-row items-center justify-between">
+      <View className="gap-2.5">
+        <View className="flex-row items-center justify-between gap-2">
           <Text className="font-sans text-[17px] font-bold text-[#111827]">
             Income Sources ({incomes.length})
           </Text>
           <Button
-            variant="secondary"
+            variant="primary"
             size="sm"
             onPress={onOpenAddIncome}
-            className="h-8 rounded-full bg-white px-3"
+            className="h-8 rounded-full bg-[#111827] px-3"
           >
-            <Plus size={13} color="#111827" />
-            <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
+            <Plus size={13} color="#FFFFFF" />
+            <Button.Label className="font-sans text-[12px] font-semibold text-white">
               Add Income
             </Button.Label>
           </Button>
         </View>
 
         {incomes.length === 0 ? (
-          <Text className="font-sans text-[13px] text-[#6B7280]">No income sources added yet.</Text>
+          <View className="rounded-3xl bg-[#F5F5F7] p-5">
+            <Text className="font-sans text-center text-[13px] text-[#6B7280]">
+              No income sources added yet.
+            </Text>
+          </View>
         ) : (
-          <View className="gap-2.5">
-            {incomes.map((inc) => (
-              <View
-                key={inc.id}
-                className="flex-row items-center justify-between gap-2.5 rounded-2xl bg-white px-3 py-2.5"
-              >
-                <View className="flex-1 flex-row items-center gap-3">
-                  <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FEF09C]">
-                    <Wallet size={17} color="#111827" />
-                  </View>
-                  <View className="flex-1">
-                    <Text
-                      numberOfLines={1}
-                      className="font-sans text-[14px] font-semibold text-[#111827]"
-                    >
-                      {inc.source}
-                    </Text>
-                    <Text className="font-sans text-[11px] capitalize text-[#6B7280]">
-                      {inc.frequency}
-                      {inc.isEstimated ? " · Estimated" : ""}
-                    </Text>
-                  </View>
+          incomes.map((inc) => (
+            <View
+              key={inc.id}
+              className="flex-row items-center justify-between gap-2.5 rounded-[22px] bg-[#F5F5F7] px-3 py-2.5"
+            >
+              <View className="flex-1 flex-row items-center gap-3">
+                <View className="h-11 w-11 items-center justify-center rounded-2xl bg-[#FEF09C]">
+                  <Wallet size={18} color="#111827" />
                 </View>
+                <View className="flex-1">
+                  <Text
+                    numberOfLines={1}
+                    className="font-sans text-[14px] font-semibold text-[#111827]"
+                  >
+                    {inc.source}
+                  </Text>
+                  <Text className="font-sans text-[11px] capitalize text-[#6B7280]">
+                    {inc.frequency}
+                    {inc.isEstimated ? " · Estimated" : ""}
+                  </Text>
+                </View>
+              </View>
 
+              <View className="flex-row items-center gap-1">
                 <Text className="font-sans text-[14px] font-bold text-[#10B981]">
                   {formatMoney(inc.amount, currency)}
                 </Text>
@@ -283,8 +283,8 @@ export function TransactionsTabView({
                   <Trash9 size={15} color="#9CA3AF" />
                 </Button>
               </View>
-            ))}
-          </View>
+            </View>
+          ))
         )}
       </View>
     </View>

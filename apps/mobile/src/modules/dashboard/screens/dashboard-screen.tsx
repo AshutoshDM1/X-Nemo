@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { Spinner } from "heroui-native";
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
@@ -244,6 +244,18 @@ export function DashboardScreen() {
             setStatusNotice("Bank statement & receipt upload will connect here.")
           }
           onMicPress={() => void handleStartVoice()}
+          onVoiceModePress={() => {
+            setStatusNotice(null);
+            clearVoiceError();
+            if (activeConversationId) {
+              router.push({
+                pathname: "/voice" as Href,
+                params: { conversationId: activeConversationId },
+              } as Href);
+            } else {
+              router.push("/voice" as Href);
+            }
+          }}
           onCancelRecording={() => void cancelRecording()}
           onConfirmRecording={() => void handleConfirmVoice()}
         />

@@ -60,32 +60,75 @@ export async function uploadAndParseStatement(
       const blob = await fetch(file.uri).then((r) => r.blob());
       formData.append("file", blob, file.name);
     }
-  } else {
-    formData.append("file", {
-      uri: file.uri,
-      name: file.name,
-      type: file.mimeType || "application/pdf",
-    } as unknown as Blob);
+
+    const response = await fetch(`${baseUrl}/api/v1/statements/parse`, {
+      method: "POST",
+      headers,
+      body: formData,
+      credentials: "include",
+    });
+
+    const text = await response.text();
+    const data = text ? (JSON.parse(text) as unknown) : null;
+
+    if (!response.ok) {
+      const errObj = data as { error?: { message?: string }; message?: string } | null;
+      throw new Error(
+        errObj?.error?.message ??
+          errObj?.message ??
+          `Failed to parse statement (${response.status})`,
+      );
+    }
+
+    return data as ParsedStatementResponse;
   }
 
-  const response = await fetch(`${baseUrl}/api/v1/statements/parse`, {
-    method: "POST",
-    headers,
-    body: formData,
-    credentials: Platform.OS === "web" ? "include" : "omit",
+  formData.append("file", {
+    uri: file.uri,
+    name: file.name,
+    type: file.mimeType || "application/pdf",
+  } as unknown as Blob);
+
+  return new Promise<ParsedStatementResponse>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${baseUrl}/api/v1/statements/parse`);
+
+    for (const [key, value] of Object.entries(headers)) {
+      xhr.setRequestHeader(key, value);
+    }
+
+    xhr.onload = () => {
+      let data: unknown = null;
+      if (xhr.responseText) {
+        try {
+          data = JSON.parse(xhr.responseText) as unknown;
+        } catch {
+          reject(new Error(`Failed to parse statement (${xhr.status})`));
+          return;
+        }
+      }
+
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const errObj = data as { error?: { message?: string }; message?: string } | null;
+        reject(
+          new Error(
+            errObj?.error?.message ??
+              errObj?.message ??
+              `Failed to parse statement (${xhr.status})`,
+          ),
+        );
+        return;
+      }
+
+      resolve(data as ParsedStatementResponse);
+    };
+
+    xhr.onerror = () => {
+      reject(new Error("Network error while uploading bank statement."));
+    };
+
+    xhr.send(formData);
   });
-
-  const text = await response.text();
-  const data = text ? (JSON.parse(text) as unknown) : null;
-
-  if (!response.ok) {
-    const errObj = data as { error?: { message?: string }; message?: string } | null;
-    throw new Error(
-      errObj?.error?.message ?? errObj?.message ?? `Failed to parse statement (${response.status})`,
-    );
-  }
-
-  return data as ParsedStatementResponse;
 }
 
 export async function confirmStatementImport(payload: {

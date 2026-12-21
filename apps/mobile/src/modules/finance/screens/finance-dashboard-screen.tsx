@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { Avatar, Button, Chip, PressableFeedback, Spinner } from "heroui-native";
+import { Avatar, Button, PressableFeedback, Spinner } from "heroui-native";
 import { useCallback } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -252,6 +252,8 @@ export function FinanceDashboardScreen() {
                     <Text
                       className="font-sans text-[22px] font-bold tracking-tight text-[#111827]"
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
                     >
                       {formatMoney(summary?.totalMonthlyExpenses ?? 0, currency)}
                     </Text>
@@ -280,6 +282,8 @@ export function FinanceDashboardScreen() {
                     <Text
                       className="font-sans text-[22px] font-bold tracking-tight text-[#111827]"
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
                     >
                       {formatMoney(summary?.totalMonthlyIncome ?? 0, currency)}
                     </Text>
@@ -369,42 +373,38 @@ export function FinanceDashboardScreen() {
                               {badge.icon}
                             </View>
                             <View className="flex-1">
-                              <View className="flex-row items-center gap-1.5">
-                                <Text
-                                  numberOfLines={1}
-                                  className="font-sans text-[15px] font-semibold text-[#111827]"
-                                >
-                                  {tx.description}
-                                </Text>
-                                {tx.isEstimated ? (
-                                  <Chip
-                                    size="sm"
-                                    variant="soft"
-                                    className="rounded-full bg-white px-1.5 py-0"
-                                  >
-                                    <Chip.Label className="font-sans text-[9px] font-medium text-[#6B7280]">
-                                      Est.
-                                    </Chip.Label>
-                                  </Chip>
-                                ) : null}
-                              </View>
                               <Text
                                 numberOfLines={1}
-                                className="font-sans text-[12px] capitalize text-[#6B7280]"
+                                className="font-sans text-[15px] font-semibold text-[#111827]"
+                              >
+                                {tx.isEstimated
+                                  ? tx.description.replace(/^Estimated\s+/i, "")
+                                  : tx.description}
+                              </Text>
+                              <Text
+                                numberOfLines={1}
+                                className="font-sans mt-0.5 text-[12px] capitalize text-[#6B7280]"
                               >
                                 {tx.category}
                               </Text>
                             </View>
                           </View>
 
-                          <Text
-                            className={`font-sans text-[15px] font-bold ${
-                              isIncome ? "text-[#10B981]" : "text-[#111827]"
-                            }`}
-                          >
-                            {isIncome ? "+" : "-"}
-                            {formatMoney(tx.amount, currency)}
-                          </Text>
+                          <View className="shrink-0 items-end">
+                            <Text
+                              className={`font-sans text-[15px] font-bold ${
+                                isIncome ? "text-[#10B981]" : "text-[#111827]"
+                              }`}
+                            >
+                              {isIncome ? "+" : "-"}
+                              {formatMoney(tx.amount, currency)}
+                            </Text>
+                            {tx.isEstimated ? (
+                              <Text className="font-sans mt-0.5 text-[10.5px] font-medium text-[#9CA3AF]">
+                                Estimated
+                              </Text>
+                            ) : null}
+                          </View>
                         </View>
                       </PressableFeedback>
                     );

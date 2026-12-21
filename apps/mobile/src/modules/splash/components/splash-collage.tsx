@@ -157,9 +157,6 @@ export function SplashCollage() {
       >
         <ReceiptIcon />
       </View>
-
-      {/* Soft ground shadow beneath mascot */}
-      <View className="absolute bottom-[10px] z-10 h-[12px] w-[108px] rounded-full bg-[#DBEAFE]" />
     </View>
   );
 }

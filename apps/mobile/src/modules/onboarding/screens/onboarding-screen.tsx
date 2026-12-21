@@ -174,8 +174,8 @@ function OnboardingForm({
   isEditMode: boolean;
 }) {
   const router = useRouter();
-  const { user } = useAuth();
-  const { isSaving, saveStep, finishOnboarding } = useOnboardingStore();
+  const { user, signOut } = useAuth();
+  const { isSaving, saveStep, finishOnboarding, reset } = useOnboardingStore();
 
   const [mode, setMode] = useState<"voice" | "manual">(() => (isEditMode ? "manual" : "voice"));
   const [step, setStep] = useState(() =>
@@ -291,10 +291,16 @@ function OnboardingForm({
     setErrorMsg(null);
     try {
       await finishOnboarding(buildPayload(TOTAL_STEPS));
-      router.replace("/(tabs)/dashboard");
+      router.replace("/dashboard");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not complete onboarding.");
     }
+  };
+
+  const handleLogout = async () => {
+    await signOut();
+    reset();
+    router.replace("/welcome");
   };
 
   const handleApplyVoiceExtracted = async (extracted: OnboardingPayload) => {
@@ -419,11 +425,13 @@ function OnboardingForm({
         currentPayload={buildPayload(step)}
         isSaving={isSaving}
         isEditMode={isEditMode}
+        errorMsg={errorMsg}
         onApplyExtracted={handleApplyVoiceExtracted}
         onSwitchToManual={() => setMode("manual")}
         onUploadStatement={() => router.push("/onboarding/statement" as Href)}
         onFinish={handleFinish}
-        onCloseEdit={() => router.replace("/(tabs)/dashboard")}
+        onCloseEdit={() => router.replace("/dashboard")}
+        onLogout={handleLogout}
       />
     );
   }

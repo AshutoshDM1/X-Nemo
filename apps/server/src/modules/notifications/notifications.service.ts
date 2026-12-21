@@ -11,6 +11,7 @@ import {
 } from "../../db/index.js";
 import { AppError } from "../../middleware/error-handler.js";
 import { getOrCreateUserPreferences } from "../user/user.service.js";
+import { sendExpoPushNotification } from "./push.service.js";
 
 export type CreateNotificationInput = {
   type: NotificationType;
@@ -160,6 +161,20 @@ export async function createNotificationIfNeeded(
       dedupeKey: input.dedupeKey ?? null,
     })
     .returning();
+
+  if (prefs.expoPushToken) {
+    void sendExpoPushNotification({
+      userId,
+      token: prefs.expoPushToken,
+      title: created.title,
+      body: created.body,
+      data: {
+        notificationId: created.id,
+        type: created.type,
+        route: created.route ?? "/notifications",
+      },
+    });
+  }
 
   return created;
 }

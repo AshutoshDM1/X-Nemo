@@ -4,25 +4,24 @@
     "slug": "nemo",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/mascot/nemo.png",
     "scheme": "nemo",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/mascot/nemo.png"
     },
     "android": {
       "package": "com.nemo.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/mascot/nemo.png",
+        "monochromeImage": "./assets/mascot/nemo.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "server",
-      "favicon": "./assets/favicon/logo-nobg.png"
+      "favicon": "./assets/mascot/nemo.png"
     },
     "plugins": [
       "expo-router",
@@ -30,9 +29,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/mascot/nemo.png",
+          "imageWidth": 140
         }
       ],
       "expo-audio"

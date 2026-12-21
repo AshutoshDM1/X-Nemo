@@ -10,7 +10,7 @@ import {
   Spinner,
   Switch,
 } from "heroui-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -29,6 +29,20 @@ import {
   type StatementSummary,
   uploadAndParseStatement,
 } from "../api/statements.api";
+import { useOnboardingStore } from "../store/onboarding.store";
+
+function getCurrencySymbol(currency?: string): string {
+  switch (currency) {
+    case "INR":
+      return "₹";
+    case "EUR":
+      return "€";
+    case "GBP":
+      return "£";
+    default:
+      return "$";
+  }
+}
 
 const CATEGORIES: StatementCategory[] = [
   "housing",
@@ -52,6 +66,13 @@ function formatFileSize(bytes?: number | null): string {
 
 export function StatementUploadScreen() {
   const router = useRouter();
+  const { profile, loadProfile } = useOnboardingStore();
+
+  useEffect(() => {
+    void loadProfile();
+  }, [loadProfile]);
+
+  const currencySymbol = getCurrencySymbol(profile?.currency);
 
   const [pickedFile, setPickedFile] = useState<PickedStatementFile | null>(null);
   const [isParsing, setIsParsing] = useState(false);
@@ -330,17 +351,25 @@ export function StatementUploadScreen() {
               className="rounded-3xl bg-[#F5F5F7] p-0 shadow-none"
             >
               <Card.Body className="gap-3.5 p-5">
-                <View className="flex-row items-center justify-between">
-                  <Text className="font-sans text-[17px] font-bold text-[#111827]">
+                <View className="flex-row items-center justify-between gap-2.5">
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}
+                    className="flex-1 font-sans text-[15.5px] font-bold text-[#111827]"
+                  >
                     Summary ({pageCount} {pageCount === 1 ? "page" : "pages"})
                   </Text>
                   <Button
                     variant="secondary"
                     size="sm"
                     onPress={() => void handlePickPdf()}
-                    className="h-8 rounded-full bg-white px-3"
+                    className="h-8 shrink-0 rounded-full bg-white px-3"
                   >
-                    <Button.Label className="font-sans text-[12px] font-semibold text-[#111827]">
+                    <Button.Label
+                      numberOfLines={1}
+                      className="font-sans text-[12px] font-semibold text-[#111827]"
+                    >
                       Upload another
                     </Button.Label>
                   </Button>
@@ -351,20 +380,32 @@ export function StatementUploadScreen() {
                     <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
                       Income
                     </Text>
-                    <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
-                      +$
-                      {totalExtractedIncome.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                      className="font-sans mt-0.5 text-[17px] font-bold text-[#111827]"
+                    >
+                      {`+${currencySymbol}${totalExtractedIncome.toLocaleString(undefined, {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}`}
                     </Text>
                   </View>
                   <View className="flex-1 rounded-2xl bg-[#FEE2E2] px-4 py-3.5">
                     <Text className="font-sans text-[12px] font-medium text-[#1F2937]/80">
                       Expenses
                     </Text>
-                    <Text className="font-sans mt-0.5 text-[18px] font-bold text-[#111827]">
-                      -$
-                      {totalExtractedExpenses.toLocaleString(undefined, {
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                      className="font-sans mt-0.5 text-[17px] font-bold text-[#111827]"
+                    >
+                      {`-${currencySymbol}${totalExtractedExpenses.toLocaleString(undefined, {
+                        minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
-                      })}
+                      })}`}
                     </Text>
                   </View>
                 </View>

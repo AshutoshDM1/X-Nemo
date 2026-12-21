@@ -307,6 +307,9 @@ export function SettingsScreen() {
                 <Switch
                   isSelected={prefs?.aiTipsEnabled ?? true}
                   onSelectedChange={(val) => void handleToggle("aiTipsEnabled", val)}
+                  animation={{
+                    backgroundColor: { value: ["#D1D5DB", "#111827"] },
+                  }}
                 />
               </View>
 

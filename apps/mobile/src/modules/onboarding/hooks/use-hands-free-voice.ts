@@ -23,8 +23,6 @@ type UseHandsFreeVoiceOptions = {
 };
 
 const SPEECH_THRESHOLD_DB = -38;
-const SILENCE_HANGOVER_MS = 1400;
-const MIN_SPEECH_DURATION_MS = 450;
 
 function normalizeMeteringDb(db: number | undefined): number {
   if (typeof db !== "number" || !Number.isFinite(db)) return 0;
@@ -46,6 +44,7 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
 
   const isProcessingRef = useRef(false);
   const isRecordingRef = useRef(false);
+  const isStartingRef = useRef(false);
   const isMountedRef = useRef(true);
   const speechStartedAtRef = useRef<number | null>(null);
   const lastSpeechAtRef = useRef<number | null>(null);
@@ -71,10 +70,16 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
   }, [recorder]);
 
   const startListening = useCallback(async () => {
-    if (!isMountedRef.current || isRecordingRef.current || isProcessingRef.current) {
+    if (
+      !isMountedRef.current ||
+      isRecordingRef.current ||
+      isStartingRef.current ||
+      isProcessingRef.current
+    ) {
       return;
     }
 
+    isStartingRef.current = true;
     setError(null);
     speechStartedAtRef.current = null;
     lastSpeechAtRef.current = null;
@@ -87,23 +92,45 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
         return;
       }
 
+      if (!isMountedRef.current || isProcessingRef.current) return;
+
       await setAudioModeAsync({
         allowsRecording: true,
         playsInSilentMode: true,
       });
 
-      await recorder.prepareToRecordAsync();
+      if (recorder.isRecording) {
+        await recorder.stop().catch(() => {});
+      }
+
+      try {
+        await recorder.prepareToRecordAsync();
+      } catch (prepareErr) {
+        const msg = prepareErr instanceof Error ? prepareErr.message : "";
+        if (msg.toLowerCase().includes("already been prepared")) {
+          await recorder.stop().catch(() => {});
+          await recorder.prepareToRecordAsync();
+        } else {
+          throw prepareErr;
+        }
+      }
+
+      if (!isMountedRef.current) {
+        await recorder.stop().catch(() => {});
+        return;
+      }
+
       recorder.record();
       isRecordingRef.current = true;
-      if (isMountedRef.current) {
-        setStatus("listening");
-      }
+      setStatus("listening");
     } catch (err) {
       isRecordingRef.current = false;
       if (isMountedRef.current) {
         setStatus("error");
         setError(err instanceof Error ? err.message : "Unable to start microphone.");
       }
+    } finally {
+      isStartingRef.current = false;
     }
   }, [recorder]);
 
@@ -182,7 +209,7 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
     };
   }, [stopRecorderSilently]);
 
-  // VAD / silence detection via recorderState.metering
+  // Update live audio metering & speech indicator without auto-submitting
   useEffect(() => {
     if (!enabled || isPaused || !isRecordingRef.current || isProcessingRef.current) {
       return;
@@ -198,32 +225,20 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
       if (!isMountedRef.current) return;
       setAudioLevel(normalized);
 
-      const now = Date.now();
-      if (metering > SPEECH_THRESHOLD_DB) {
-        if (!speechStartedAtRef.current) {
-          speechStartedAtRef.current = now;
-        }
-        lastSpeechAtRef.current = now;
-        if (status !== "speech_detected") {
-          setStatus("speech_detected");
-        }
-        return;
-      }
-
-      if (speechStartedAtRef.current && lastSpeechAtRef.current) {
-        const speechDuration = lastSpeechAtRef.current - speechStartedAtRef.current;
-        const silenceDuration = now - lastSpeechAtRef.current;
-        if (speechDuration >= MIN_SPEECH_DURATION_MS && silenceDuration >= SILENCE_HANGOVER_MS) {
-          void processCurrentChunk();
-        }
+      if (metering > SPEECH_THRESHOLD_DB && status !== "speech_detected") {
+        setStatus("speech_detected");
       }
     }, 0);
 
     return () => clearTimeout(frameTimer);
-  }, [enabled, isPaused, processCurrentChunk, recorderState.metering, status]);
+  }, [enabled, isPaused, recorderState.metering, status]);
 
   const togglePause = useCallback(() => {
     setIsPaused((prev) => !prev);
+  }, []);
+
+  const pauseMic = useCallback(() => {
+    setIsPaused(true);
   }, []);
 
   const retryListening = useCallback(() => {
@@ -239,6 +254,7 @@ export function useHandsFreeVoice({ enabled, onTranscript }: UseHandsFreeVoiceOp
     hasMetering,
     voiceError: error,
     togglePause,
+    pauseMic,
     retryListening,
     submitCurrentChunk: processCurrentChunk,
   };

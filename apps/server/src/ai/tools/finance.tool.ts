@@ -550,5 +550,98 @@ export function createFinanceTools(userId: string) {
         };
       },
     }),
+
+    simulatePurchase: tool({
+      description:
+        "Deterministically calculate whether the user can afford a planned purchase or expense based on their live monthly available balance and current savings.",
+      inputSchema: z.object({
+        itemName: z.string().trim().min(1).max(100),
+        amount: z.number().positive(),
+        monthsToSave: z.number().int().min(1).max(60).optional().default(1),
+      }),
+      execute: async ({ itemName, amount, monthsToSave }) => {
+        const summary = await getFinanceSummary(userId);
+        const monthlySavingsNeeded = Math.round((amount / monthsToSave) * 100) / 100;
+        const canAffordThisMonth = summary.availableBalance >= amount;
+        const canAffordFromSavings = summary.currentSavings >= amount;
+        const remainingMonthlyBalanceAfter =
+          Math.round((summary.availableBalance - monthlySavingsNeeded) * 100) / 100;
+        const estimatedMonthsAtCurrentSurplus =
+          summary.availableBalance > 0 ? Math.ceil(amount / summary.availableBalance) : null;
+
+        return {
+          itemName,
+          amount,
+          currency: summary.currency,
+          monthsToSave,
+          monthlySavingsNeeded,
+          monthlyAvailableBalance: summary.availableBalance,
+          currentSavings: summary.currentSavings,
+          canAffordThisMonth,
+          canAffordFromSavings,
+          remainingMonthlyBalanceAfter,
+          estimatedMonthsAtCurrentSurplus,
+        };
+      },
+    }),
+
+    projectSavingsGoal: tool({
+      description:
+        "Project how many months and which calendar month it will take to reach a savings target given current savings and a monthly contribution.",
+      inputSchema: z.object({
+        goalTitle: z.string().trim().min(1).max(100),
+        targetAmount: z.number().positive(),
+        currentAmount: z.number().min(0).optional().default(0),
+        monthlyContribution: z
+          .number()
+          .positive()
+          .optional()
+          .describe("Optional monthly contribution; defaults to 50% of current monthly surplus."),
+      }),
+      execute: async ({ goalTitle, targetAmount, currentAmount, monthlyContribution }) => {
+        const summary = await getFinanceSummary(userId);
+        const remainingAmount = Math.max(0, Math.round((targetAmount - currentAmount) * 100) / 100);
+        const effectiveMonthly =
+          monthlyContribution ??
+          (summary.availableBalance > 0 ? Math.round(summary.availableBalance * 50) / 100 : 0);
+
+        if (remainingAmount === 0) {
+          return {
+            goalTitle,
+            currency: summary.currency,
+            remainingAmount: 0,
+            monthsToReach: 0,
+            projectedCompletionMonth: new Date().toISOString().slice(0, 7),
+            monthlyContributionUsed: effectiveMonthly,
+          };
+        }
+
+        if (effectiveMonthly <= 0) {
+          return {
+            goalTitle,
+            currency: summary.currency,
+            remainingAmount,
+            monthsToReach: null,
+            projectedCompletionMonth: null,
+            monthlyContributionUsed: 0,
+            note: "No positive monthly surplus or contribution specified.",
+          };
+        }
+
+        const monthsToReach = Math.ceil(remainingAmount / effectiveMonthly);
+        const targetDate = new Date();
+        targetDate.setUTCMonth(targetDate.getUTCMonth() + monthsToReach);
+
+        return {
+          goalTitle,
+          currency: summary.currency,
+          remainingAmount,
+          monthsToReach,
+          projectedCompletionMonth: targetDate.toISOString().slice(0, 7),
+          monthlyContributionUsed: effectiveMonthly,
+          isWithinCurrentSurplus: effectiveMonthly <= summary.availableBalance,
+        };
+      },
+    }),
   };
 }

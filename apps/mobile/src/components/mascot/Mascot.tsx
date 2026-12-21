@@ -17,6 +17,7 @@ import { Body } from "./layers/Body";
 import { Eyebrows } from "./layers/Eyebrows";
 import { Eyes } from "./layers/Eyes";
 import { Highlight } from "./layers/Highlight";
+import { ReactionSymbol } from "./layers/ReactionSymbol";
 import { MASCOT_EXPRESSIONS, MASCOT_VIEWBOX_SIZE } from "./mascot.config";
 import { useMascotStore } from "./mascot.store";
 import type { MascotProps, MascotState } from "./mascot.types";
@@ -35,6 +36,7 @@ export function Mascot({
   const touchStore = useMascotStore((s) => s.touch);
 
   const [cycleIndex, setCycleIndex] = useState(0);
+  const [gazeStep, setGazeStep] = useState(0);
   const [reactionState, setReactionState] = useState<MascotState | null>(null);
   const reactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -76,7 +78,7 @@ export function Mascot({
     bodyScale,
     haloOpacity,
     haloScale,
-  } = useExpressionValues(activeState);
+  } = useExpressionValues(activeState, gazeStep);
 
   useEffect(() => {
     const target = activeState === "listening" ? Math.max(0, Math.min(1, audioLevel)) : 0;
@@ -108,11 +110,17 @@ export function Mascot({
       clearTimeout(reactionTimerRef.current);
     }
 
-    const nextReaction: MascotState = baseState === "sleeping" ? "surprised" : "happy";
+    setGazeStep((prev) => prev + 1);
+    const nextReaction: MascotState =
+      baseState === "sleeping"
+        ? "surprised"
+        : MASCOT_EXPRESSIONS[baseState].eyeMode !== "open"
+          ? "curious"
+          : baseState;
     setReactionState(nextReaction);
     reactionTimerRef.current = setTimeout(() => {
       setReactionState(null);
-    }, 1100);
+    }, 1600);
 
     onPress?.();
   }, [baseState, onPress, tapBounce, touchStore]);
@@ -167,6 +175,10 @@ export function Mascot({
             blinkScaleY={blinkScaleY}
             pupilOffsetX={pupilOffsetX}
             pupilOffsetY={pupilOffsetY}
+          />
+          <ReactionSymbol
+            symbol={expressionConfig.reactionSymbol}
+            isError={activeState === "error"}
           />
         </Svg>
       </Animated.View>

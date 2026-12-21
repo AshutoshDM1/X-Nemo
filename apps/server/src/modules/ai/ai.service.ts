@@ -14,14 +14,18 @@ import {
 import type { Response } from "express";
 import { z } from "zod";
 import {
+  AI_MODEL_FALLBACK_CHAIN,
   AI_PROVIDER_NAME,
   aiTools,
   createFinanceTools,
   createInteractionTools,
   createMemoryTools,
+  createNotificationTools,
   createUserTools,
   DEFAULT_AI_MODEL_ID,
   getDefaultModel,
+  getFallbackModelIds,
+  getModelById,
   getTranscriptionModel,
   isAiGatewayConfigured,
   isTavilyConfigured,
@@ -34,8 +38,8 @@ import { getFinanceSummary, getOrCreateFinancialProfile } from "../finance/finan
 import { buildUserMemoryContext } from "../memory/memory.service.js";
 import type { AiTextRequestInput } from "./ai.schema.js";
 import {
-  onboardingVoiceExtractionSchema,
   type OnboardingVoiceRequestInput,
+  onboardingVoiceExtractionSchema,
 } from "./onboarding-voice.schema.js";
 
 const modelMessagesArraySchema = z.array(modelMessageSchema).min(1);
@@ -45,7 +49,9 @@ const EARLY_PERSONALIZATION_THRESHOLD = 10;
 const DEFAULT_NEMO_INSTRUCTIONS = [
   "You are Nemo, a friendly, clear, and practical AI personal finance companion.",
   "Help users understand and actively manage their spending, income, budgets, savings goals, profile, and app settings.",
-  "You have full read and write access to the user's account via tools: `createTransaction`, `updateTransaction`, `deleteTransaction`, `getIncomeSources`, `createIncome`, `updateIncome`, `deleteIncome`, `upsertBudget`, `deleteBudget`, `createGoal`, `updateGoal`, `contributeToGoal`, `deleteGoal`, `updateFinancialProfile`, `getAppSettings`, `updateAppSettings`, and `updateDisplayName`, plus interactive UI tools `requestConfirmation` and `requestSelection`.",
+  "You have full read and write access to the user's account via tools: `createTransaction`, `updateTransaction`, `deleteTransaction`, `getIncomeSources`, `createIncome`, `updateIncome`, `deleteIncome`, `upsertBudget`, `deleteBudget`, `createGoal`, `updateGoal`, `contributeToGoal`, `deleteGoal`, `updateFinancialProfile`, `simulatePurchase`, `projectSavingsGoal`, `getNotifications`, `markNotificationsRead`, `getAppSettings`, `updateAppSettings`, and `updateDisplayName`, plus interactive UI tools `requestConfirmation`, `requestSelection`, `requestAmountInput`, `showFinancialVisualCard`, `requestQuickTransaction`, and `suggestQuickReplies`.",
+  "INTERACTIVE UI TOOLS: Use `requestQuickTransaction` when the user wants to log a transaction without giving amount/category/description; use `requestAmountInput` when they want to set a budget or goal contribution without specifying an amount; use `showFinancialVisualCard` right after `getBudgetStatus` or `getFinancialSummary` when showing budget progress or spending breakdowns.",
+  "QUICK-REPLY PILLS: At the end of normal informational or conversational replies (when you are NOT calling `requestConfirmation`, `requestSelection`, `requestAmountInput`, or `requestQuickTransaction`), call `suggestQuickReplies` with 2 concise, relevant follow-up options so the user can tap to continue instead of typing.",
   "When the user gives a clear, unambiguous, low-risk request (e.g. 'log 100 for chips'), execute the appropriate tool directly. Prefer a single batched tool call over repeated calls (e.g., omit `category` in `getTransactions` to inspect all categories at once, and pass `items` to `upsertBudget` when setting budgets for multiple categories).",
   "HUMAN-IN-THE-LOOP CONFIRMATION (MANDATORY): NEVER ask for confirmation, permission, or yes/no approval in plain text (never write 'Should I proceed?', 'Would you like me to...?', or 'Are you sure?'). Whenever an action needs user approval—including ALL deletes (`deleteTransaction`, `deleteIncome`, `deleteBudget`, `deleteGoal`), updating or replacing existing budgets/goals/settings, high-value or ambiguous transactions, bulk edits, or whenever you want to confirm before acting—you MUST call `requestConfirmation` first and wait for the user's Confirm button click before executing the write tool. For deletes, also use `confirmed: false` first and only pass `confirmed: true` after `requestConfirmation` is confirmed.",
   "DYNAMIC MULTI-OPTION SELECTION (MANDATORY): Whenever you need the user to pick from 2-8 choices (e.g., choosing a category, picking which record to modify, selecting budget actions, or choosing preferences), ALWAYS call `requestSelection` (`single` or `multiple` mode) instead of listing options in plain text.",
@@ -154,6 +160,7 @@ async function buildGenerationOptions(input: AiTextRequestInput, userId?: string
         ...aiTools,
         ...createFinanceTools(userId),
         ...createInteractionTools(),
+        ...createNotificationTools(userId),
         ...createUserTools(userId),
         ...createMemoryTools(userId, input.conversationId),
       }
@@ -167,15 +174,27 @@ async function buildGenerationOptions(input: AiTextRequestInput, userId?: string
   const todayIso = new Date().toISOString().slice(0, 10);
   const personalizationHint =
     userId && memoryResult.count < EARLY_PERSONALIZATION_THRESHOLD
-      ? "\nPERSONALIZATION GUIDANCE: You are still getting to know this user. At the end of your reply, when natural, ask ONE brief, relevant follow-up question related to what they just asked or shared so the conversation keeps flowing and you can learn their preferences, goals, or habits."
+      ? "\nPERSONALIZATION GUIDANCE: You are still getting to know this user. Prefer calling `suggestQuickReplies` with 2 short follow-up pills rather than asking plain-text questions."
       : "";
+
+  const strictUiRules = [
+    "",
+    "STRICT INTERACTIVE UI TOOL RULES (ALWAYS FOLLOW):",
+    "- NEVER list choices in plain text or ask 'Which categories/options would you like?' in text. Whenever the user should pick from 2-8 options (e.g. 'Let me select...', choosing categories, picking records), ALWAYS call `requestSelection` (`single` or `multiple`) after any lookup tool.",
+    "- Whenever the user asks for a visual breakdown or budget progress, ALWAYS call `showFinancialVisualCard` right after `getBudgetStatus`/`getFinancialSummary`.",
+    "- Whenever the user wants to log a transaction without full details, ALWAYS call `requestQuickTransaction`.",
+    "- Whenever the user wants to set a budget/goal contribution without specifying an amount, ALWAYS call `requestAmountInput`.",
+    "- Whenever an action deletes data or needs approval, and the user has NOT already confirmed in the latest message, call `requestConfirmation` ONCE (do NOT also call `delete*` with `confirmed: false` on the same turn).",
+    "- CONFIRMATION RESUME RULE (CRITICAL): If the latest user message starts with 'Confirmed. Please proceed', the user has ALREADY clicked Confirm/Delete. NEVER call `requestConfirmation` again—immediately execute the write/delete tool with `confirmed: true`.",
+    "- For normal replies without another interactive card, ALWAYS call `suggestQuickReplies` with 2 concise follow-up pills.",
+  ].join("\n");
 
   return {
     model,
     ...promptTarget,
     tools,
     stopWhen: stepCountIs(8),
-    instructions: `${input.instructions ?? DEFAULT_NEMO_INSTRUCTIONS}\nToday's date is ${todayIso}.${personalizationHint}${memoryResult.contextText}${financialContext}`,
+    instructions: `${input.instructions ?? DEFAULT_NEMO_INSTRUCTIONS}\nToday's date is ${todayIso}.${personalizationHint}${memoryResult.contextText}${financialContext}${strictUiRules}`,
     ...(input.maxOutputTokens !== undefined ? { maxOutputTokens: input.maxOutputTokens } : {}),
     ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
   };
@@ -188,19 +207,39 @@ export function getAiStatus() {
     tavilyConfigured: isTavilyConfigured(),
     provider: AI_PROVIDER_NAME,
     model: DEFAULT_AI_MODEL_ID,
+    fallbackModels: getFallbackModelIds(),
   };
+}
+
+function isRetryableModelError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /rate limit|429|GatewayRateLimitError|quota|overloaded|503|unavailable/i.test(msg);
 }
 
 export async function generateAiText(input: AiTextRequestInput, userId?: string) {
   const options = await buildGenerationOptions(input, userId);
-  const result = await generateText(options);
+  let lastError: unknown;
 
-  return {
-    text: result.text,
-    model: DEFAULT_AI_MODEL_ID,
-    finishReason: result.finishReason,
-    usage: result.usage,
-  };
+  for (const modelId of AI_MODEL_FALLBACK_CHAIN) {
+    try {
+      const result = await generateText({
+        ...options,
+        model: getModelById(modelId),
+      });
+      return {
+        text: result.text,
+        model: modelId,
+        finishReason: result.finishReason,
+        usage: result.usage,
+      };
+    } catch (err) {
+      lastError = err;
+      if (!isRetryableModelError(err)) throw err;
+      console.warn(`Model ${modelId} failed with retryable error, trying next fallback...`);
+    }
+  }
+
+  throw lastError;
 }
 
 export async function streamAiChat(
@@ -227,6 +266,11 @@ export async function streamAiChat(
 
   const result = streamText({
     ...options,
+    providerOptions: {
+      gateway: {
+        models: getFallbackModelIds(),
+      },
+    },
     onError: ({ error }) => {
       console.error("AI stream error:", error);
     },
@@ -322,12 +366,29 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
     `Latest user transcript: "${input.transcript}"`,
   ].join("\n\n");
 
-  const { output } = await generateText({
-    model: getDefaultModel(),
-    output: Output.object({ schema: onboardingVoiceExtractionSchema }),
-    prompt,
-    temperature: 0.2,
-  });
+  let output: z.infer<typeof onboardingVoiceExtractionSchema> | null = null;
+  let lastVoiceErr: unknown;
+
+  for (const modelId of AI_MODEL_FALLBACK_CHAIN) {
+    try {
+      const res = await generateText({
+        model: getModelById(modelId),
+        output: Output.object({ schema: onboardingVoiceExtractionSchema }),
+        prompt,
+        temperature: 0.2,
+      });
+      output = res.output;
+      break;
+    } catch (err) {
+      lastVoiceErr = err;
+      if (!isRetryableModelError(err)) throw err;
+      console.warn(`Voice onboarding model ${modelId} hit retryable error, trying fallback...`);
+    }
+  }
+
+  if (!output) {
+    throw lastVoiceErr;
+  }
 
   const extractedFields: Record<string, unknown> = {};
   if (output.ageRange) extractedFields.ageRange = output.ageRange;

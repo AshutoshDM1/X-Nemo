@@ -4,6 +4,7 @@ import cors from "cors";
 import express, { type Express } from "express";
 import { auth, trustedOrigins } from "./auth/index.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { mcpRouter } from "./modules/mcp/mcp.routes.js";
 import { apiRouter } from "./routes/index.js";
 
 /**
@@ -24,6 +25,7 @@ export function createApp(): Express {
 
   app.use(express.json());
 
+  app.use(mcpRouter);
   app.use(apiRouter);
 
   app.use(notFoundHandler);

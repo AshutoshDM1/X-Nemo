@@ -29,15 +29,15 @@ export function Eyes({
   pupilOffsetY,
 }: EyesProps) {
   const leftEyeProps = useAnimatedProps(() => ({
-    cx: LEFT_EYE_X + pupilOffsetX.value * 0.45,
-    cy: EYE_Y + pupilOffsetY.value * 0.45,
+    cx: LEFT_EYE_X + pupilOffsetX.value * 0.65,
+    cy: EYE_Y + pupilOffsetY.value * 0.65,
     rx: BASE_EYE_RADIUS * eyeScaleX.value,
     ry: Math.max(1.2, BASE_EYE_RADIUS * eyeScaleY.value * blinkScaleY.value),
   }));
 
   const rightEyeProps = useAnimatedProps(() => ({
-    cx: RIGHT_EYE_X + pupilOffsetX.value * 0.45,
-    cy: EYE_Y + pupilOffsetY.value * 0.45,
+    cx: RIGHT_EYE_X + pupilOffsetX.value * 0.65,
+    cy: EYE_Y + pupilOffsetY.value * 0.65,
     rx: BASE_EYE_RADIUS * eyeScaleX.value,
     ry: Math.max(1.2, BASE_EYE_RADIUS * eyeScaleY.value * blinkScaleY.value),
   }));

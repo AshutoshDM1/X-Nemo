@@ -30,9 +30,9 @@ const TAB_CONFIG = [
 ] as const;
 
 const MASCOT_THOUGHTS: readonly { text: string; state: MascotState }[] = [
-  { text: "Ask me to log an expense!", state: "happy" },
+  { text: "Ask me to log an expense!", state: "excited" },
   { text: "Thinking about your savings...", state: "thinking" },
-  { text: "Want a quick budget check?", state: "surprised" },
+  { text: "Want a quick budget check?", state: "curious" },
   { text: "Tap me to chat or speak!", state: "speaking" },
   { text: "Crunching your spending...", state: "working" },
 ];

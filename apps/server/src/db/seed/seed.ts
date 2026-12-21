@@ -28,13 +28,8 @@ function daysAgo(days: number): Date {
   return d;
 }
 
-function lastMonthDay(day: number): Date {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, day, 12, 0, 0));
-}
-
 /**
- * Database seeder for local development and testing (₹30,000/month persona).
+ * Minimal database seeder demonstrating Nemo's core features (INR persona).
  */
 export async function seed() {
   console.log("🌱 [Seed] Starting database seeding...\n");
@@ -97,40 +92,30 @@ export async function seed() {
       return;
     }
 
-    // 1. Financial Profile & Preferences (₹30,000/month persona)
+    // 1. Financial Profile & Preferences (INR persona, minimal major expenses)
     await db
       .insert(financialProfiles)
       .values({
         userId,
         ageRange: "18-24",
-        employmentStatus: "Full-time",
-        occupation: "Junior Developer",
+        employmentStatus: "Employed",
+        occupation: "Software Engineer",
         currency: "INR",
-        monthlyIncome: 26000,
-        primaryIncomeSource: "Monthly Salary",
-        additionalIncomeSources: [{ source: "Freelance Website", amount: 4000 }],
+        monthlyIncome: 25000,
+        primaryIncomeSource: "Salary",
+        additionalIncomeSources: [{ source: "Freelance", amount: 5000 }],
         payFrequency: "monthly",
         monthlyExpenses: {
           housing: 8500,
-          groceries: 3000,
-          transportation: 1800,
           utilities: 1200,
-          shopping: 1800,
-          entertainment: 900,
-          subscriptions: 600,
-          healthcare: 500,
-          other: 700,
+          groceries: 3000,
         },
         currentSavings: 42000,
-        existingDebt: 5000,
-        monthlyDebtRepayment: 1500,
-        otherCommitments: 1000,
-        financialGoals: [
-          "Build ₹60,000 emergency fund",
-          "Save for a new phone",
-          "Save ₹5,000 every month",
-        ],
-        financialChallenges: ["Impulse snack & food orders", "Keeping rent + bills under budget"],
+        existingDebt: 0,
+        monthlyDebtRepayment: 0,
+        otherCommitments: 0,
+        financialGoals: ["Build savings", "Save for a major purchase"],
+        financialChallenges: ["Spending more than planned"],
         onboardingStep: 5,
         onboardingCompleted: true,
       })
@@ -150,104 +135,39 @@ export async function seed() {
       })
       .onConflictDoNothing();
 
-    // 2. Incomes (₹30,000 total/month)
+    // 2. Recurring Income Sources (₹30,000/month)
     await db.insert(incomes).values([
       {
         userId,
-        source: "Junior Developer Salary",
-        amount: 26000,
+        source: "Salary",
+        amount: 25000,
         frequency: "monthly",
         isEstimated: false,
       },
       {
         userId,
-        source: "Freelance Website",
-        amount: 4000,
+        source: "Freelance",
+        amount: 5000,
         frequency: "monthly",
         isEstimated: false,
       },
     ]);
 
-    // 3. Budgets
+    // 3. Budgets (lowercase categories matching transactions)
     await db.insert(budgets).values([
-      { userId, category: "overall", monthlyLimit: 24000 },
+      { userId, category: "overall", monthlyLimit: 22000 },
       { userId, category: "groceries", monthlyLimit: 4000 },
-      { userId, category: "food", monthlyLimit: 3000 },
-      { userId, category: "subscriptions", monthlyLimit: 800 },
-      { userId, category: "transportation", monthlyLimit: 2000 },
+      { userId, category: "shopping", monthlyLimit: 3000 },
     ]);
 
-    // 4. Transactions (this month + last month)
+    // 4. Minimal Transactions (manual + statement debits & credit)
     await db.insert(transactions).values([
       {
         userId,
         type: "expense",
-        amount: 60,
-        category: "Snacks",
-        description: "Chips & Cold Drink",
-        date: daysAgo(0),
-        source: "manual",
-      },
-      {
-        userId,
-        type: "expense",
-        amount: 140,
-        category: "Snacks",
-        description: "Chai & Samosa",
-        date: daysAgo(0),
-        source: "manual",
-      },
-      {
-        userId,
-        type: "expense",
-        amount: 1850,
-        category: "Groceries",
-        description: "DMart Monthly Run",
-        date: daysAgo(1),
-        source: "manual",
-      },
-      {
-        userId,
-        type: "expense",
-        amount: 750,
-        category: "Groceries",
-        description: "Milk & Vegetables",
-        date: daysAgo(2),
-        source: "manual",
-      },
-      {
-        userId,
-        type: "expense",
-        amount: 600,
-        category: "Subscriptions",
-        description: "Spotify & YouTube",
-        date: daysAgo(2),
-        source: "manual",
-      },
-      {
-        userId,
-        type: "expense",
-        amount: 1650,
-        category: "Transportation",
-        description: "Metro Pass & Auto",
-        date: daysAgo(3),
-        source: "manual",
-      },
-      {
-        userId,
-        type: "expense",
-        amount: 2250,
-        category: "Food",
-        description: "Tiffin & Weekend Dinner",
-        date: daysAgo(4),
-        source: "manual",
-      },
-      {
-        userId,
-        type: "expense",
-        amount: 1200,
-        category: "Utilities",
-        description: "Mobile & Wi-Fi Bill",
+        amount: 8500,
+        category: "housing",
+        description: "PG Room Rent",
         date: daysAgo(5),
         source: "manual",
       },
@@ -255,51 +175,41 @@ export async function seed() {
         userId,
         type: "expense",
         amount: 1850,
-        category: "Shopping",
-        description: "T-Shirt & Earphones",
-        date: daysAgo(6),
+        category: "groceries",
+        description: "DMart Groceries",
+        date: daysAgo(3),
         source: "manual",
       },
       {
         userId,
         type: "expense",
-        amount: 8500,
-        category: "Housing",
-        description: "PG Room Rent",
-        date: daysAgo(7),
+        amount: 1200,
+        category: "utilities",
+        description: "Electricity & Wi-Fi",
+        date: daysAgo(2),
         source: "manual",
       },
-      // Last month sample transactions
       {
         userId,
         type: "expense",
-        amount: 8500,
-        category: "Housing",
-        description: "PG Room Rent",
-        date: lastMonthDay(5),
+        amount: 1450,
+        category: "shopping",
+        description: "Amazon Order",
+        date: daysAgo(1),
         source: "statement",
       },
       {
         userId,
-        type: "expense",
-        amount: 3100,
-        category: "Groceries",
-        description: "Supermarket Run",
-        date: lastMonthDay(12),
-        source: "statement",
-      },
-      {
-        userId,
-        type: "expense",
-        amount: 1900,
-        category: "Transportation",
-        description: "Metro & Train Pass",
-        date: lastMonthDay(18),
+        type: "income",
+        amount: 1200,
+        category: "income",
+        description: "UPI Credit Received",
+        date: daysAgo(1),
         source: "statement",
       },
     ]);
 
-    // 5. Savings Goals
+    // 5. Savings Goals (2 minimal goals)
     await db.insert(savingsGoals).values([
       {
         userId,
@@ -313,15 +223,9 @@ export async function seed() {
         targetAmount: 35000,
         currentAmount: 18500,
       },
-      {
-        userId,
-        title: "Rishikesh Trip",
-        targetAmount: 12000,
-        currentAmount: 3500,
-      },
     ]);
 
-    // 6. Notifications (2 unread, 2 read)
+    // 6. Notifications (2 minimal items)
     await db.insert(notifications).values([
       {
         userId,
@@ -334,32 +238,13 @@ export async function seed() {
       },
       {
         userId,
-        type: "budget_alert",
-        title: "Transportation at 83%",
-        body: "You've spent ₹1,650 of your ₹2,000 transportation budget this month.",
-        tone: "warning",
-        route: "/(tabs)/transactions",
-        isRead: false,
-      },
-      {
-        userId,
-        type: "statement_imported",
-        title: "Bank statement imported",
-        body: "3 transactions from last month were added to your activity.",
-        tone: "positive",
-        route: "/(tabs)/transactions",
-        isRead: true,
-        readAt: daysAgo(1),
-      },
-      {
-        userId,
         type: "system",
         title: "Welcome to Nemo, Ashutosh!",
         body: "Your financial workspace is ready. Ask Nemo AI anything about your spending.",
         tone: "info",
         route: "/(tabs)/ai",
         isRead: true,
-        readAt: daysAgo(2),
+        readAt: daysAgo(1),
       },
     ]);
 
@@ -368,7 +253,7 @@ export async function seed() {
       .insert(conversations)
       .values({
         userId,
-        title: "Monthly ₹30k budget check-in",
+        title: "Monthly budget check-in",
       })
       .returning();
 
@@ -382,14 +267,14 @@ export async function seed() {
         conversationId: conv.id,
         role: "assistant",
         content:
-          "You're doing well! Out of your ₹30,000 monthly income, you've spent ₹18,850 so far (78.5% of your ₹24,000 budget), leaving ₹11,150 you can split between your New Phone and Emergency Fund goals.",
+          "You're in great shape! With ₹30,000 in recurring income plus ₹1,200 in monthly credits, you've spent ₹13,000 so far (59.1% of your ₹22,000 budget), leaving ₹18,200 available.",
       },
     ]);
 
     await db.insert(userMemories).values([
       {
         userId,
-        content: "Earns ₹30,000/month and prefers tracking expenses in INR (₹).",
+        content: "Prefers tracking finances in INR (₹) with a ₹25,000 monthly salary.",
         category: "preference",
         importance: 4,
         sourceConversationId: conv.id,
@@ -399,13 +284,6 @@ export async function seed() {
         content: "Saving toward a ₹60,000 emergency fund and a new phone.",
         category: "goal",
         importance: 5,
-        sourceConversationId: conv.id,
-      },
-      {
-        userId,
-        content: "Trying to cut back on impulse chai, snacks, and food delivery.",
-        category: "financial_habit",
-        importance: 3,
         sourceConversationId: conv.id,
       },
     ]);

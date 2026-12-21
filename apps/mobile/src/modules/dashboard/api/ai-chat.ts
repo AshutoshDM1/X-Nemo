@@ -9,11 +9,26 @@ export type ToolSelectionOption = {
   description?: string;
 };
 
+export type ToolVisualCardItem = {
+  label: string;
+  amount: number;
+  limit?: number;
+  percentage?: number;
+  isOver?: boolean;
+};
+
 export type ToolExecutionStep = {
   toolCallId: string;
   toolName: string;
   stepNumber: number;
-  status: "running" | "completed" | "error" | "awaiting_confirmation" | "awaiting_selection";
+  status:
+    | "running"
+    | "completed"
+    | "error"
+    | "awaiting_confirmation"
+    | "awaiting_selection"
+    | "awaiting_amount_input"
+    | "awaiting_quick_transaction";
   queryOrTarget?: string;
   resultCount?: number;
   summary?: string;
@@ -35,6 +50,31 @@ export type ToolExecutionStep = {
     selectedLabels?: string[];
     resolved?: boolean;
   };
+  amountInput?: {
+    title: string;
+    description?: string;
+    currencySymbol: string;
+    presets: number[];
+    submitLabel?: string;
+    submittedAmount?: number;
+    resolved?: boolean;
+  };
+  visualCard?: {
+    title: string;
+    subtitle?: string;
+    mode: "budgets" | "breakdown";
+    currencySymbol: string;
+    items: ToolVisualCardItem[];
+  };
+  quickTransaction?: {
+    title: string;
+    defaultType: "expense" | "income";
+    defaultCategory: string;
+    defaultDescription: string;
+    currencySymbol: string;
+    resolved?: boolean;
+    submittedSummary?: string;
+  };
   sources?: Array<{ title?: string; url: string }>;
   errorText?: string;
 };
@@ -44,6 +84,7 @@ export type ChatMessageItem = {
   role: "user" | "assistant";
   text: string;
   toolSteps?: ToolExecutionStep[];
+  quickReplies?: string[];
 };
 
 export type StreamChatCallbacks = {

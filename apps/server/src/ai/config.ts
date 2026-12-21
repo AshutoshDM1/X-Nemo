@@ -1,9 +1,16 @@
 import { requireEnv } from "../config/env.js";
 
 /**
- * Single default language model used across the server via Vercel AI Gateway.
+ * Default language model and GPT-first fallback chain via Vercel AI Gateway.
  */
 export const DEFAULT_AI_MODEL_ID = "openai/gpt-4.1-mini" as const;
+
+export const AI_MODEL_FALLBACK_CHAIN = [
+  "openai/gpt-4.1-mini",
+  "openai/gpt-4o-mini",
+  "openai/gpt-4.1-nano",
+  "google/gemini-2.5-flash",
+] as const;
 
 export const DEFAULT_TRANSCRIPTION_MODEL_ID = "openai/whisper-1" as const;
 

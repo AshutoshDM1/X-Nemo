@@ -14,7 +14,7 @@ import {
   listConversations,
 } from "../api/conversations";
 
-const SILENT_TOOLS = new Set(["saveMemory", "updateMemory", "deleteMemory"]);
+const SILENT_TOOLS = new Set(["saveMemory", "updateMemory", "deleteMemory", "suggestQuickReplies"]);
 const MAX_CHAT_HISTORY_WINDOW = 30;
 const TOOL_INACTIVITY_TIMEOUT_MS = 22_000;
 
@@ -49,10 +49,75 @@ function extractOutputDetails(output: unknown): {
   confirmation?: ToolExecutionStep["confirmation"];
   requiresSelection?: boolean;
   selection?: ToolExecutionStep["selection"];
+  requiresAmountInput?: boolean;
+  amountInput?: ToolExecutionStep["amountInput"];
+  visualCard?: ToolExecutionStep["visualCard"];
+  requiresQuickTransaction?: boolean;
+  quickTransaction?: ToolExecutionStep["quickTransaction"];
+  quickReplies?: string[];
   sources?: Array<{ title?: string; url: string }>;
 } {
   if (!output || typeof output !== "object") return {};
   const record = output as Record<string, unknown>;
+
+  if (record.requiresAmountInput === true && typeof record.title === "string") {
+    const presets = Array.isArray(record.presets)
+      ? record.presets.filter((n): n is number => typeof n === "number" && n > 0)
+      : [500, 1000, 2500];
+    return {
+      requiresAmountInput: true,
+      amountInput: {
+        title: record.title,
+        description: typeof record.description === "string" ? record.description : undefined,
+        currencySymbol: typeof record.currencySymbol === "string" ? record.currencySymbol : "₹",
+        presets,
+        submitLabel: typeof record.submitLabel === "string" ? record.submitLabel : undefined,
+      },
+    };
+  }
+
+  if (
+    record.uiType === "visual_card" &&
+    record.visualCard &&
+    typeof record.visualCard === "object"
+  ) {
+    const vc = record.visualCard as Record<string, unknown>;
+    if (typeof vc.title === "string" && Array.isArray(vc.items)) {
+      return {
+        visualCard: {
+          title: vc.title,
+          subtitle: typeof vc.subtitle === "string" ? vc.subtitle : undefined,
+          mode: vc.mode === "budgets" ? "budgets" : "breakdown",
+          currencySymbol: typeof vc.currencySymbol === "string" ? vc.currencySymbol : "₹",
+          items: vc.items as NonNullable<ToolExecutionStep["visualCard"]>["items"],
+        },
+      };
+    }
+  }
+
+  if (record.requiresQuickTransaction === true && typeof record.title === "string") {
+    return {
+      requiresQuickTransaction: true,
+      quickTransaction: {
+        title: record.title,
+        defaultType: record.defaultType === "income" ? "income" : "expense",
+        defaultCategory:
+          typeof record.defaultCategory === "string" ? record.defaultCategory : "groceries",
+        defaultDescription:
+          typeof record.defaultDescription === "string" ? record.defaultDescription : "",
+        currencySymbol: typeof record.currencySymbol === "string" ? record.currencySymbol : "₹",
+      },
+    };
+  }
+
+  if (record.uiType === "quick_replies" && Array.isArray(record.quickReplies)) {
+    const quickReplies = record.quickReplies.filter(
+      (item): item is string => typeof item === "string" && item.trim().length > 0,
+    );
+    if (quickReplies.length > 0) {
+      return { quickReplies };
+    }
+  }
 
   if (record.requiresConfirmation === true && typeof record.actionSummary === "string") {
     return {
@@ -250,16 +315,8 @@ export function useNemoChat(isAuthenticated: boolean) {
     [activeConversationId, resetChat],
   );
 
-  const sendMessage = useCallback(
-    async (rawText: string) => {
-      const content = rawText.trim();
-      if (!content || isStreaming || hasRunningTool) return;
-
-      const userMessage: ChatMessageItem = {
-        id: `u-${Date.now()}`,
-        role: "user",
-        text: content,
-      };
+  const runAssistantStream = useCallback(
+    async (historyMessages: ChatMessageItem[]) => {
       const assistantId = `a-${Date.now() + 1}`;
       const assistantPlaceholder: ChatMessageItem = {
         id: assistantId,
@@ -267,8 +324,7 @@ export function useNemoChat(isAuthenticated: boolean) {
         text: "",
       };
 
-      const nextHistory = [...messages, userMessage];
-      setMessages([...nextHistory, assistantPlaceholder]);
+      setMessages([...historyMessages, assistantPlaceholder]);
       setError(null);
       setIsStreaming(true);
 
@@ -297,7 +353,7 @@ export function useNemoChat(isAuthenticated: boolean) {
         resetInactivityTimer();
 
         await streamNemoChat({
-          messages: nextHistory.slice(-MAX_CHAT_HISTORY_WINDOW),
+          messages: historyMessages.slice(-MAX_CHAT_HISTORY_WINDOW),
           conversationId: targetConversationId,
           signal: controller.signal,
           onStepStart: () => {
@@ -355,6 +411,7 @@ export function useNemoChat(isAuthenticated: boolean) {
                 if (msg.id !== assistantId) return msg;
                 return {
                   ...msg,
+                  ...(details.quickReplies ? { quickReplies: details.quickReplies } : {}),
                   toolSteps: (msg.toolSteps ?? []).map((step) =>
                     step.toolCallId === toolCallId
                       ? {
@@ -363,12 +420,19 @@ export function useNemoChat(isAuthenticated: boolean) {
                             ? "awaiting_confirmation"
                             : details.requiresSelection
                               ? "awaiting_selection"
-                              : "completed",
+                              : details.requiresAmountInput
+                                ? "awaiting_amount_input"
+                                : details.requiresQuickTransaction
+                                  ? "awaiting_quick_transaction"
+                                  : "completed",
                           resultCount: details.resultCount,
                           summary: details.summary,
                           sources: details.sources,
                           confirmation: details.confirmation ?? step.confirmation,
                           selection: details.selection ?? step.selection,
+                          amountInput: details.amountInput ?? step.amountInput,
+                          visualCard: details.visualCard ?? step.visualCard,
+                          quickTransaction: details.quickTransaction ?? step.quickTransaction,
                         }
                       : step,
                   ),
@@ -415,6 +479,8 @@ export function useNemoChat(isAuthenticated: boolean) {
           setError("A tool took too long to respond and timed out. Please try again.");
         } else if (!isAbort) {
           setError(err instanceof Error ? err.message : "Failed to get response from Nemo.");
+        }
+        if (timedOut || !isAbort) {
           setMessages((prev) =>
             prev.filter(
               (msg) => !(msg.id === assistantId && msg.text.length === 0 && !msg.toolSteps?.length),
@@ -449,15 +515,31 @@ export function useNemoChat(isAuthenticated: boolean) {
         setIsStreaming(false);
       }
     },
-    [
-      activeConversationId,
-      hasRunningTool,
-      isAuthenticated,
-      isStreaming,
-      messages,
-      refreshConversations,
-    ],
+    [activeConversationId, isAuthenticated, refreshConversations],
   );
+
+  const sendMessage = useCallback(
+    async (rawText: string) => {
+      const content = rawText.trim();
+      if (!content || isStreaming || hasRunningTool) return;
+
+      const userMessage: ChatMessageItem = {
+        id: `u-${Date.now()}`,
+        role: "user",
+        text: content,
+      };
+      await runAssistantStream([...messages, userMessage]);
+    },
+    [hasRunningTool, isStreaming, messages, runAssistantStream],
+  );
+
+  const retryLastMessage = useCallback(async () => {
+    if (isStreaming || hasRunningTool || messages.length === 0) return;
+    const lastUserIdx = [...messages].map((m) => m.role).lastIndexOf("user");
+    if (lastUserIdx < 0) return;
+    const historyUpToLastUser = messages.slice(0, lastUserIdx + 1);
+    await runAssistantStream(historyUpToLastUser);
+  }, [hasRunningTool, isStreaming, messages, runAssistantStream]);
 
   const respondToConfirmation = useCallback(
     async (messageId: string, toolCallId: string, approved: boolean) => {
@@ -486,7 +568,7 @@ export function useNemoChat(isAuthenticated: boolean) {
       );
 
       const prompt = approved
-        ? `Confirmed. Please proceed with: ${actionSummary}`
+        ? `Confirmed. Please proceed immediately (with confirmed=true): ${actionSummary}`
         : `Cancelled. Do not proceed with: ${actionSummary}`;
       await sendMessage(prompt);
     },
@@ -528,6 +610,80 @@ export function useNemoChat(isAuthenticated: boolean) {
     [sendMessage],
   );
 
+  const respondToAmountInput = useCallback(
+    async (messageId: string, toolCallId: string, amount: number) => {
+      if (!Number.isFinite(amount) || amount <= 0) return;
+
+      let title = "Amount";
+      let symbol = "₹";
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== messageId) return msg;
+          return {
+            ...msg,
+            toolSteps: (msg.toolSteps ?? []).map((step) => {
+              if (step.toolCallId !== toolCallId || !step.amountInput) return step;
+              title = step.amountInput.title;
+              symbol = step.amountInput.currencySymbol;
+              return {
+                ...step,
+                amountInput: {
+                  ...step.amountInput,
+                  submittedAmount: amount,
+                  resolved: true,
+                },
+              };
+            }),
+          };
+        }),
+      );
+
+      await sendMessage(`Entered amount for "${title}": ${symbol}${amount}`);
+    },
+    [sendMessage],
+  );
+
+  const respondToQuickTransaction = useCallback(
+    async (
+      messageId: string,
+      toolCallId: string,
+      payload: {
+        type: "expense" | "income";
+        amount: number;
+        category: string;
+        description: string;
+      },
+    ) => {
+      if (payload.amount <= 0 || !payload.description.trim()) return;
+      let symbol = "₹";
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== messageId) return msg;
+          return {
+            ...msg,
+            toolSteps: (msg.toolSteps ?? []).map((step) => {
+              if (step.toolCallId !== toolCallId || !step.quickTransaction) return step;
+              symbol = step.quickTransaction.currencySymbol;
+              return {
+                ...step,
+                quickTransaction: {
+                  ...step.quickTransaction,
+                  resolved: true,
+                  submittedSummary: `${payload.type === "income" ? "+" : "-"}${symbol}${payload.amount} · ${payload.description}`,
+                },
+              };
+            }),
+          };
+        }),
+      );
+
+      await sendMessage(
+        `Log ${payload.type} of ${symbol}${payload.amount} for "${payload.description.trim()}" in category ${payload.category}.`,
+      );
+    },
+    [sendMessage],
+  );
+
   return {
     messages,
     conversations,
@@ -539,11 +695,14 @@ export function useNemoChat(isAuthenticated: boolean) {
     error,
     sendMessage,
     stopStreaming,
+    retryLastMessage,
     resetChat,
     refreshConversations,
     selectConversation,
     removeConversation,
     respondToConfirmation,
     respondToSelection,
+    respondToAmountInput,
+    respondToQuickTransaction,
   };
 }

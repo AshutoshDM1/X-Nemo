@@ -1,5 +1,6 @@
 import { createGateway } from "ai";
 import {
+  AI_MODEL_FALLBACK_CHAIN,
   DEFAULT_AI_MODEL_ID,
   DEFAULT_TRANSCRIPTION_MODEL_ID,
   getAiGatewayApiKey,
@@ -13,11 +14,26 @@ export const aiGateway = createGateway({
 });
 
 /**
- * Returns the single configured language model instance (openai/gpt-4.1-mini).
+ * Returns the primary language model instance (openai/gpt-4.1-mini).
  */
 export function getDefaultModel() {
   getAiGatewayApiKey();
   return aiGateway(DEFAULT_AI_MODEL_ID);
+}
+
+/**
+ * Returns a specific language model instance from the fallback chain.
+ */
+export function getModelById(modelId: string = DEFAULT_AI_MODEL_ID) {
+  getAiGatewayApiKey();
+  return aiGateway(modelId);
+}
+
+/**
+ * Returns all fallback model IDs after the primary model.
+ */
+export function getFallbackModelIds(): string[] {
+  return AI_MODEL_FALLBACK_CHAIN.slice(1);
 }
 
 /**

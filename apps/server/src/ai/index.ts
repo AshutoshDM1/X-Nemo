@@ -1,5 +1,12 @@
-export { aiGateway, getDefaultModel, getTranscriptionModel } from "./client.js";
 export {
+  aiGateway,
+  getDefaultModel,
+  getFallbackModelIds,
+  getModelById,
+  getTranscriptionModel,
+} from "./client.js";
+export {
+  AI_MODEL_FALLBACK_CHAIN,
   AI_PROVIDER_NAME,
   DEFAULT_AI_MODEL_ID,
   DEFAULT_TRANSCRIPTION_MODEL_ID,
@@ -13,6 +20,7 @@ export {
   createFinanceTools,
   createInteractionTools,
   createMemoryTools,
+  createNotificationTools,
   createUserTools,
   scrapeUrlTool,
   webSearchTool,

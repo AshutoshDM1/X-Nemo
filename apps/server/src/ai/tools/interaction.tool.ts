@@ -106,5 +106,112 @@ export function createInteractionTools() {
         submitLabel: submitLabel ?? "Send",
       }),
     }),
+
+    suggestQuickReplies: tool({
+      description:
+        "Attach 2-3 concise tap-to-send follow-up option pills below your reply so the user can keep the conversation going with one tap. Call this at the end of normal replies (do NOT call it on the same turn as requestConfirmation or requestSelection).",
+      inputSchema: z.object({
+        options: z
+          .array(z.string().trim().min(2).max(48))
+          .min(2)
+          .max(3)
+          .describe(
+            "2 to 3 short, natural follow-up user prompts (e.g. 'Check my budgets', 'Log an expense').",
+          ),
+      }),
+      execute: async ({ options }) => ({
+        uiType: "quick_replies" as const,
+        quickReplies: options,
+      }),
+    }),
+
+    requestAmountInput: tool({
+      description:
+        "Show an interactive preset-amount + numeric input card in the chat UI when the user wants to set a budget, contribute to a goal, or enter an amount without having specified the number yet.",
+      inputSchema: z.object({
+        title: z
+          .string()
+          .min(2)
+          .max(80)
+          .describe("Short prompt title (e.g. 'Set grocery budget')."),
+        description: z.string().max(160).optional(),
+        currencySymbol: z.string().min(1).max(4).default("₹"),
+        presets: z
+          .array(z.number().positive())
+          .min(2)
+          .max(4)
+          .describe("2 to 4 realistic preset amounts in the user's currency."),
+        submitLabel: z.string().min(1).max(24).optional(),
+      }),
+      execute: async ({ title, description, currencySymbol, presets, submitLabel }) => ({
+        uiType: "amount_input" as const,
+        requiresAmountInput: true,
+        title,
+        description,
+        currencySymbol,
+        presets,
+        submitLabel: submitLabel ?? "Submit",
+      }),
+    }),
+
+    showFinancialVisualCard: tool({
+      description:
+        "Render a visual progress-bar / category-breakdown card inside the chat when showing monthly budgets or top spending categories.",
+      inputSchema: z.object({
+        title: z.string().min(2).max(80),
+        subtitle: z.string().max(120).optional(),
+        mode: z.enum(["budgets", "breakdown"]),
+        currencySymbol: z.string().min(1).max(4).default("₹"),
+        items: z
+          .array(
+            z.object({
+              label: z.string().min(1).max(60),
+              amount: z.number().min(0),
+              limit: z.number().positive().optional(),
+              percentage: z.number().min(0).max(1000).optional(),
+              isOver: z.boolean().optional(),
+            }),
+          )
+          .min(1)
+          .max(8),
+      }),
+      execute: async ({ title, subtitle, mode, currencySymbol, items }) => ({
+        uiType: "visual_card" as const,
+        visualCard: {
+          title,
+          subtitle,
+          mode,
+          currencySymbol,
+          items,
+        },
+      }),
+    }),
+
+    requestQuickTransaction: tool({
+      description:
+        "Show a compact inline transaction form card (Expense/Income, Amount, Category, Description) in the chat when the user asks to log a transaction without giving all details.",
+      inputSchema: z.object({
+        title: z.string().min(2).max(80).default("Log a transaction"),
+        defaultType: z.enum(["expense", "income"]).optional().default("expense"),
+        defaultCategory: z.string().max(40).optional(),
+        defaultDescription: z.string().max(120).optional(),
+        currencySymbol: z.string().min(1).max(4).default("₹"),
+      }),
+      execute: async ({
+        title,
+        defaultType,
+        defaultCategory,
+        defaultDescription,
+        currencySymbol,
+      }) => ({
+        uiType: "quick_transaction" as const,
+        requiresQuickTransaction: true,
+        title,
+        defaultType,
+        defaultCategory: defaultCategory ?? "groceries",
+        defaultDescription: defaultDescription ?? "",
+        currencySymbol,
+      }),
+    }),
   };
 }

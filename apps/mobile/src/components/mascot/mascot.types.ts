@@ -2,9 +2,11 @@ export type MascotState =
   | "idle"
   | "listening"
   | "thinking"
+  | "curious"
   | "speaking"
   | "working"
   | "happy"
+  | "excited"
   | "sad"
   | "sleeping"
   | "surprised"
@@ -22,6 +24,8 @@ export type MascotProps = {
 
 export type MascotEyeMode = "open" | "happy" | "sleeping" | "sad" | "error";
 
+export type MascotReactionSymbol = "question" | "exclamation" | "sparkle";
+
 export type MascotExpressionConfig = {
   eyeMode: MascotEyeMode;
   eyeScaleX: number;
@@ -36,4 +40,5 @@ export type MascotExpressionConfig = {
   bodyScale: number;
   haloOpacity: number;
   haloScale: number;
+  reactionSymbol?: MascotReactionSymbol | null;
 };

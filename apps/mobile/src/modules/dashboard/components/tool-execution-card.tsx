@@ -1,4 +1,4 @@
-import { Button, PressableFeedback, Separator, Spinner } from "heroui-native";
+import { Button, Chip, Input, PressableFeedback, Separator, Spinner } from "heroui-native";
 import { useState } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
 import { Bulb, ChartTrend, Wallet } from "reicon-react-native";
@@ -28,8 +28,15 @@ const TOOL_LABELS: Record<string, string> = {
   getAppSettings: "App Settings",
   updateAppSettings: "Update Settings",
   updateDisplayName: "Update Name",
+  simulatePurchase: "Affordability Check",
+  projectSavingsGoal: "Goal Projection",
+  getNotifications: "Notifications",
+  markNotificationsRead: "Read Alerts",
   requestConfirmation: "Confirmation",
   requestSelection: "Options",
+  requestAmountInput: "Amount Input",
+  showFinancialVisualCard: "Visual Summary",
+  requestQuickTransaction: "Quick Transaction",
 };
 
 type AccentStyle = {
@@ -210,12 +217,12 @@ function SelectionCard({
         style={{ shadowOpacity: 0, elevation: 0 }}
         className={`mt-3 h-9 rounded-full bg-[#111827] shadow-none ${isResolved ? "opacity-55" : ""}`}
       >
-        <Button.Label className="font-sans text-[13px] font-semibold text-white">
+        <Button.Label numberOfLines={1} className="font-sans text-[13px] font-semibold text-white">
           {isResolved
             ? "Sent"
             : isMultiple && resolvedSelectedIds.length > 0
-              ? `${selection.submitLabel ?? "Send"} (${resolvedSelectedIds.length})`
-              : (selection.submitLabel ?? "Send")}
+              ? `Send (${resolvedSelectedIds.length})`
+              : "Send"}
         </Button.Label>
       </Button>
     </View>
@@ -242,16 +249,288 @@ function renderStepIcon(toolName: string) {
   return <ChartTrend size={17} color="#111827" />;
 }
 
+const QUICK_TX_CATEGORIES = [
+  "groceries",
+  "housing",
+  "utilities",
+  "shopping",
+  "transportation",
+  "subscriptions",
+  "other",
+] as const;
+
+function AmountInputCard({
+  step,
+  onSubmit,
+}: {
+  step: ToolExecutionStep;
+  onSubmit?: (toolCallId: string, amount: number) => void;
+}) {
+  const cfg = step.amountInput;
+  const [amountText, setAmountText] = useState("");
+  const [localSubmitted, setLocalSubmitted] = useState<number | null>(null);
+  if (!cfg) return null;
+
+  const isResolved = Boolean(cfg.resolved || localSubmitted !== null);
+  const parsed = Number.parseFloat(amountText.replace(/[^0-9.]/g, ""));
+  const validAmount = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+
+  const handleSend = (amount: number) => {
+    if (isResolved || amount <= 0) return;
+    setLocalSubmitted(amount);
+    onSubmit?.(step.toolCallId, amount);
+  };
+
+  return (
+    <View pointerEvents={isResolved ? "none" : "auto"} className="rounded-2xl bg-[#FEF09C] p-3.5">
+      <Text className="font-sans text-[14px] font-bold text-[#111827]">{cfg.title}</Text>
+      {cfg.description ? (
+        <Text className="mt-1 font-sans text-[12.5px] leading-4 text-[#374151]">
+          {cfg.description}
+        </Text>
+      ) : null}
+
+      <View className="mt-2.5 flex-row flex-wrap gap-1.5">
+        {cfg.presets.map((preset) => (
+          <Chip
+            key={preset}
+            size="sm"
+            variant="soft"
+            disabled={isResolved}
+            onPress={() => {
+              setAmountText(String(preset));
+              handleSend(preset);
+            }}
+            className="rounded-full bg-white px-3 py-1"
+          >
+            <Chip.Label className="font-sans text-[12px] font-bold text-[#111827]">
+              {cfg.currencySymbol}
+              {preset.toLocaleString()}
+            </Chip.Label>
+          </Chip>
+        ))}
+      </View>
+
+      <View className="mt-2.5 flex-row items-center gap-2">
+        <Input
+          value={
+            isResolved && (cfg.submittedAmount ?? localSubmitted)
+              ? String(cfg.submittedAmount ?? localSubmitted)
+              : amountText
+          }
+          onChangeText={setAmountText}
+          keyboardType="numeric"
+          editable={!isResolved}
+          placeholder={`Custom (${cfg.currencySymbol})`}
+          style={{ shadowOpacity: 0, elevation: 0 }}
+          className="h-9 flex-1 rounded-full border border-[#E5E7EB] bg-white px-3 font-sans text-[13px] font-semibold text-[#111827] shadow-none"
+        />
+        <Button
+          variant="primary"
+          size="sm"
+          isDisabled={isResolved || validAmount <= 0}
+          onPress={() => handleSend(validAmount)}
+          className="h-9 rounded-full bg-[#111827] px-4"
+        >
+          <Button.Label
+            numberOfLines={1}
+            className="font-sans text-[12.5px] font-semibold text-white"
+          >
+            {isResolved ? "Sent" : "Submit"}
+          </Button.Label>
+        </Button>
+      </View>
+    </View>
+  );
+}
+
+function VisualFinanceCard({ step }: { step: ToolExecutionStep }) {
+  const card = step.visualCard;
+  if (!card) return null;
+
+  return (
+    <View className="rounded-2xl bg-[#F5F5F7] p-3.5">
+      <Text className="font-sans text-[14px] font-bold text-[#111827]">{card.title}</Text>
+      {card.subtitle ? (
+        <Text className="mt-0.5 font-sans text-[12px] text-[#6B7280]">{card.subtitle}</Text>
+      ) : null}
+
+      <View className="mt-3 gap-2.5">
+        {card.items.map((item) => {
+          const pct =
+            typeof item.percentage === "number"
+              ? Math.min(100, Math.max(0, item.percentage))
+              : item.limit && item.limit > 0
+                ? Math.min(100, Math.round((item.amount / item.limit) * 100))
+                : 0;
+          const isOver = Boolean(item.isOver || (item.limit && item.amount > item.limit));
+          return (
+            <View key={item.label} className="gap-1">
+              <View className="flex-row items-center justify-between gap-2">
+                <Text className="font-sans text-[12.5px] font-semibold capitalize text-[#111827]">
+                  {item.label}
+                </Text>
+                <Text className="font-sans text-[12px] font-bold text-[#111827]">
+                  {card.currencySymbol}
+                  {item.amount.toLocaleString()}
+                  {item.limit ? ` / ${card.currencySymbol}${item.limit.toLocaleString()}` : ""}
+                </Text>
+              </View>
+              <View className="h-2 w-full overflow-hidden rounded-full bg-white">
+                <View
+                  style={{ width: `${pct}%` }}
+                  className={`h-full rounded-full ${isOver ? "bg-[#EB3B3B]" : "bg-[#111827]"}`}
+                />
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function QuickTransactionCard({
+  step,
+  onSubmit,
+}: {
+  step: ToolExecutionStep;
+  onSubmit?: (
+    toolCallId: string,
+    payload: { type: "expense" | "income"; amount: number; category: string; description: string },
+  ) => void;
+}) {
+  const cfg = step.quickTransaction;
+  const [txType, setTxType] = useState<"expense" | "income">(cfg?.defaultType ?? "expense");
+  const [amountText, setAmountText] = useState("");
+  const [description, setDescription] = useState(cfg?.defaultDescription ?? "");
+  const [category, setCategory] = useState(cfg?.defaultCategory ?? "groceries");
+  const [localDone, setLocalDone] = useState(false);
+
+  if (!cfg) return null;
+  const isResolved = Boolean(cfg.resolved || localDone);
+  const parsed = Number.parseFloat(amountText.replace(/[^0-9.]/g, ""));
+  const validAmount = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+
+  const handleSave = () => {
+    if (isResolved || validAmount <= 0 || !description.trim()) return;
+    setLocalDone(true);
+    onSubmit?.(step.toolCallId, {
+      type: txType,
+      amount: validAmount,
+      category: txType === "income" ? "income" : category,
+      description: description.trim(),
+    });
+  };
+
+  return (
+    <View
+      pointerEvents={isResolved ? "none" : "auto"}
+      className="gap-2.5 rounded-2xl bg-[#F5F5F7] p-3.5"
+    >
+      <Text className="font-sans text-[14px] font-bold text-[#111827]">{cfg.title}</Text>
+
+      <View className="flex-row gap-1.5 rounded-full bg-white p-1">
+        {(["expense", "income"] as const).map((t) => {
+          const active = txType === t;
+          return (
+            <Pressable
+              key={t}
+              onPress={() => setTxType(t)}
+              className={`flex-1 items-center rounded-full py-1.5 ${
+                active ? "bg-[#111827]" : "bg-transparent"
+              }`}
+            >
+              <Text
+                className={`font-sans text-[12px] font-semibold capitalize ${
+                  active ? "text-white" : "text-[#6B7280]"
+                }`}
+              >
+                {t}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View className="flex-row gap-2">
+        <Input
+          value={amountText}
+          onChangeText={setAmountText}
+          keyboardType="numeric"
+          editable={!isResolved}
+          placeholder={`Amount (${cfg.currencySymbol})`}
+          style={{ shadowOpacity: 0, elevation: 0 }}
+          className="h-9 w-28 rounded-xl border border-[#E5E7EB] bg-white px-2.5 font-sans text-[13px] font-bold text-[#111827] shadow-none"
+        />
+        <Input
+          value={description}
+          onChangeText={setDescription}
+          editable={!isResolved}
+          placeholder="Description"
+          style={{ shadowOpacity: 0, elevation: 0 }}
+          className="h-9 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-2.5 font-sans text-[13px] text-[#111827] shadow-none"
+        />
+      </View>
+
+      {txType === "expense" ? (
+        <View className="flex-row flex-wrap gap-1.5">
+          {QUICK_TX_CATEGORIES.map((cat) => {
+            const active = category === cat;
+            return (
+              <Chip
+                key={cat}
+                size="sm"
+                variant={active ? "primary" : "soft"}
+                disabled={isResolved}
+                onPress={() => setCategory(cat)}
+                className={`rounded-full px-2.5 py-0.5 ${active ? "bg-[#111827]" : "bg-white"}`}
+              >
+                <Chip.Label
+                  className={`font-sans text-[11px] capitalize ${
+                    active ? "text-white" : "text-[#374151]"
+                  }`}
+                >
+                  {cat}
+                </Chip.Label>
+              </Chip>
+            );
+          })}
+        </View>
+      ) : null}
+
+      <Button
+        variant="primary"
+        size="sm"
+        isDisabled={isResolved || validAmount <= 0 || !description.trim()}
+        onPress={handleSave}
+        className="h-9 rounded-full bg-[#111827]"
+      >
+        <Button.Label className="font-sans text-[12.5px] font-semibold text-white">
+          {isResolved ? (cfg.submittedSummary ?? "Saved") : "Save Transaction"}
+        </Button.Label>
+      </Button>
+    </View>
+  );
+}
+
 export function ToolExecutionCard({
   steps,
   section = "all",
   onConfirmAction,
   onSelectOptions,
+  onSubmitAmount,
+  onSubmitQuickTransaction,
 }: {
   steps: ToolExecutionStep[];
   section?: "tools" | "interactive" | "all";
   onConfirmAction?: (toolCallId: string, approved: boolean) => void;
   onSelectOptions?: (toolCallId: string, selectedLabels: string[]) => void;
+  onSubmitAmount?: (toolCallId: string, amount: number) => void;
+  onSubmitQuickTransaction?: (
+    toolCallId: string,
+    payload: { type: "expense" | "income"; amount: number; category: string; description: string },
+  ) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [localDecisions, setLocalDecisions] = useState<Record<string, "confirmed" | "cancelled">>(
@@ -268,14 +547,30 @@ export function ToolExecutionCard({
   const awaitingSelectionSteps = steps.filter(
     (step) => step.status === "awaiting_selection" && step.selection,
   );
+  const awaitingAmountSteps = steps.filter(
+    (step) => step.status === "awaiting_amount_input" && step.amountInput,
+  );
+  const visualCardSteps = steps.filter((step) => Boolean(step.visualCard));
+  const awaitingQuickTxSteps = steps.filter(
+    (step) => step.status === "awaiting_quick_transaction" && step.quickTransaction,
+  );
   const regularSteps = steps.filter(
-    (step) => step.status !== "awaiting_confirmation" && step.status !== "awaiting_selection",
+    (step) =>
+      step.status !== "awaiting_confirmation" &&
+      step.status !== "awaiting_selection" &&
+      step.status !== "awaiting_amount_input" &&
+      step.status !== "awaiting_quick_transaction" &&
+      !step.visualCard,
   );
 
   const showTools = (section === "all" || section === "tools") && regularSteps.length > 0;
   const showInteractive =
     (section === "all" || section === "interactive") &&
-    (awaitingConfirmationSteps.length > 0 || awaitingSelectionSteps.length > 0);
+    (awaitingConfirmationSteps.length > 0 ||
+      awaitingSelectionSteps.length > 0 ||
+      awaitingAmountSteps.length > 0 ||
+      visualCardSteps.length > 0 ||
+      awaitingQuickTxSteps.length > 0);
 
   if (!showTools && !showInteractive) {
     return null;
@@ -487,8 +782,11 @@ export function ToolExecutionCard({
                       isConfirmed ? "opacity-45" : isCancelled ? "opacity-75" : ""
                     }`}
                   >
-                    <Button.Label className="font-sans text-[13px] font-semibold text-[#111827]">
-                      {isCancelled ? "Cancelled" : (conf.cancelLabel ?? "Cancel")}
+                    <Button.Label
+                      numberOfLines={1}
+                      className="font-sans text-[13px] font-semibold text-[#111827]"
+                    >
+                      {isCancelled ? "Cancelled" : "Cancel"}
                     </Button.Label>
                   </Button>
                   <Button
@@ -501,8 +799,17 @@ export function ToolExecutionCard({
                       isDestructive ? "bg-[#EB3B3B]" : "bg-[#111827]"
                     } ${isCancelled ? "opacity-45" : isConfirmed ? "opacity-75" : ""}`}
                   >
-                    <Button.Label className="font-sans text-[13px] font-semibold text-white">
-                      {isConfirmed ? "Confirmed" : (conf.confirmLabel ?? "Confirm")}
+                    <Button.Label
+                      numberOfLines={1}
+                      className="font-sans text-[13px] font-semibold text-white"
+                    >
+                      {isConfirmed
+                        ? isDestructive
+                          ? "Deleted"
+                          : "Confirmed"
+                        : isDestructive
+                          ? "Delete"
+                          : "Confirm"}
                     </Button.Label>
                   </Button>
                 </View>
@@ -514,6 +821,26 @@ export function ToolExecutionCard({
       {showInteractive
         ? awaitingSelectionSteps.map((step) => (
             <SelectionCard key={step.toolCallId} step={step} onSubmit={onSelectOptions} />
+          ))
+        : null}
+
+      {showInteractive
+        ? awaitingAmountSteps.map((step) => (
+            <AmountInputCard key={step.toolCallId} step={step} onSubmit={onSubmitAmount} />
+          ))
+        : null}
+
+      {showInteractive
+        ? visualCardSteps.map((step) => <VisualFinanceCard key={step.toolCallId} step={step} />)
+        : null}
+
+      {showInteractive
+        ? awaitingQuickTxSteps.map((step) => (
+            <QuickTransactionCard
+              key={step.toolCallId}
+              step={step}
+              onSubmit={onSubmitQuickTransaction}
+            />
           ))
         : null}
     </View>

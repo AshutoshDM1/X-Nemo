@@ -8,6 +8,7 @@ import {
   safeValidateUIMessages,
   stepCountIs,
   streamText,
+  type ToolSet,
   toUIMessageStream,
   transcribe,
 } from "ai";
@@ -45,6 +46,7 @@ import {
 } from "../finance/finance.service.js";
 import { buildUserMemoryContext } from "../memory/memory.service.js";
 import type { AiSpeakRequestInput, AiTextRequestInput } from "./ai.schema.js";
+import { createHitlPrepareStep, detectHitlIntent } from "./hitl-router.js";
 import {
   type OnboardingVoiceRequestInput,
   onboardingVoiceExtractionSchema,
@@ -195,7 +197,7 @@ async function buildGenerationOptions(input: AiTextRequestInput, userId?: string
       }
     : aiTools;
 
-  const tools = withToolTimeoutAndRetry(rawTools, {
+  const tools: ToolSet = withToolTimeoutAndRetry(rawTools, {
     timeoutMs: 15_000,
     maxRetries: 1,
   });
@@ -294,8 +296,16 @@ export async function streamAiChat(
     }
   }
 
+  const hitlIntent =
+    input.mode !== "voice" && "messages" in options
+      ? detectHitlIntent(options.messages)
+      : ({ kind: "none" } as const);
+
   const result = streamText({
     ...options,
+    ...(hitlIntent.kind !== "none"
+      ? { prepareStep: createHitlPrepareStep(hitlIntent, Object.keys(options.tools)) }
+      : {}),
     maxRetries: 1,
     providerOptions: {
       gateway: {

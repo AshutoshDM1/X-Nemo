@@ -40,9 +40,9 @@ export async function transcribeAudioHandler(req: Request, res: Response): Promi
 }
 
 export async function onboardingVoiceHandler(req: Request, res: Response): Promise<void> {
-  getAuthSession(req);
+  const { user } = getAuthSession(req);
   const input = getValidatedBody<OnboardingVoiceRequestInput>(req);
-  const result = await extractVoiceOnboarding(input);
+  const result = await extractVoiceOnboarding(input, user.id);
   res.json(result);
 }
 

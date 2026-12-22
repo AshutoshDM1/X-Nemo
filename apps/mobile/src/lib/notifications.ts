@@ -92,6 +92,32 @@ export async function syncScheduledReminders(prefs: NotificationPreferencesInput
   const granted = await requestNotificationPermissions();
   if (!granted) return;
 
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: "Tip from Nemo",
+      body: "Try asking Nemo in Voice mode how much you have left to spend this month!",
+      data: { route: "/(tabs)/ai" },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds: 60,
+      repeats: false,
+    },
+  });
+
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: "Daily Check-In with Nemo",
+      body: "Take 10 seconds to log today's spending and stay on top of your budget.",
+      data: { route: "/(tabs)/dashboard" },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DAILY,
+      hour: 20,
+      minute: 0,
+    },
+  });
+
   if (prefs.budgetReminders) {
     await Notifications.scheduleNotificationAsync({
       content: {

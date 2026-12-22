@@ -36,6 +36,9 @@ export type FinancialProfile = {
   otherCommitments: number;
   financialGoals: string[];
   financialChallenges: string[];
+  resolvedFields?: Record<string, boolean>;
+  overallMonthlyBudget?: number | null;
+  initialSavingsGoal?: InitialSavingsGoal | null;
   onboardingStep: number;
   onboardingCompleted: boolean;
   createdAt: string;
@@ -89,6 +92,7 @@ export async function completeOnboarding(payload: OnboardingPayload): Promise<Fi
 export type VoiceOnboardingExtractionResponse = {
   extractedFields: OnboardingPayload;
   noneFields?: string[];
+  resolvedFields?: Record<string, boolean>;
   replyText: string;
   isCompleteSuggestion: boolean;
 };
@@ -97,6 +101,7 @@ export async function extractOnboardingFromVoice(
   transcript: string,
   currentProfile: OnboardingPayload,
   explicitlyResolvedFields?: string[],
+  isEditMode?: boolean,
 ): Promise<VoiceOnboardingExtractionResponse> {
   return apiJson<VoiceOnboardingExtractionResponse>("/api/v1/ai/onboarding-voice", {
     method: "POST",
@@ -106,6 +111,7 @@ export async function extractOnboardingFromVoice(
       ...(explicitlyResolvedFields && explicitlyResolvedFields.length > 0
         ? { explicitlyResolvedFields }
         : {}),
+      ...(typeof isEditMode === "boolean" ? { isEditMode } : {}),
     }),
   });
 }

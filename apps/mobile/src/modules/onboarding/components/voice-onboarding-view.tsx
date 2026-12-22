@@ -308,14 +308,17 @@ export function VoiceOnboardingView({
   const [micEnabled, setMicEnabled] = useState(() => isEditMode);
   const [nemoReply, setNemoReply] = useState(() => {
     if (!isEditMode) return INTRO_GREET_MESSAGE;
-    const includeCurrency = Boolean(currentPayload.currency);
-    return `Let's pick up where you left off. ${getFirstMissingQuestion(currentPayload, includeCurrency)}`;
+    return "All your answers are saved! Which field would you like to update?";
   });
   const [replyVersion, setReplyVersion] = useState(0);
   const [lastTranscript, setLastTranscript] = useState<string | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const [isReadyToFinish, setIsReadyToFinish] = useState(false);
-  const [resolvedNoneFields, setResolvedNoneFields] = useState<string[]>([]);
+  const [resolvedNoneFields, setResolvedNoneFields] = useState<string[]>(() =>
+    Object.entries(currentPayload.resolvedFields ?? {})
+      .filter(([, done]) => done === true)
+      .map(([key]) => key),
+  );
   const [replyPulse, setReplyPulse] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const cardFlash = useSharedValue(0);
@@ -523,6 +526,7 @@ export function VoiceOnboardingView({
           transcript,
           payloadForAi,
           resolvedNoneFields,
+          isEditMode,
         );
         if (
           typeof result.extractedFields.currency === "string" &&
@@ -531,6 +535,11 @@ export function VoiceOnboardingView({
           setCurrencyExplicitlyCaptured(true);
         }
         const nextNoneFields = new Set(resolvedNoneFields);
+        if (result.resolvedFields) {
+          for (const [k, v] of Object.entries(result.resolvedFields)) {
+            if (v) nextNoneFields.add(k);
+          }
+        }
         if (typeof result.extractedFields.currentSavings === "number") {
           nextNoneFields.add("currentSavings");
         }
@@ -545,6 +554,9 @@ export function VoiceOnboardingView({
         setResolvedNoneFields(Array.from(nextNoneFields));
 
         const fieldsToApply: OnboardingPayload = { ...result.extractedFields };
+        if (result.resolvedFields) {
+          fieldsToApply.resolvedFields = result.resolvedFields;
+        }
         if (
           result.noneFields?.includes("currentSavings") &&
           typeof fieldsToApply.currentSavings !== "number"
@@ -807,14 +819,16 @@ export function VoiceOnboardingView({
     () => checklistItems.every((item) => item.captured),
     [checklistItems],
   );
-  const isSetupComplete = allRequiredReady;
+  // Only lock the mic & completion flow on initial onboarding — Edit Mode stays open
+  // so users can freely update any field from Profile -> Update Answers.
+  const isSetupComplete = !isEditMode && allRequiredReady;
 
   useEffect(() => {
     isSetupCompleteRef.current = isSetupComplete;
   }, [isSetupComplete]);
 
   useEffect(() => {
-    if (!allRequiredReady || hasAnnouncedCompletionRef.current) return;
+    if (!isSetupComplete || hasAnnouncedCompletionRef.current) return;
     hasAnnouncedCompletionRef.current = true;
     const timer = setTimeout(() => {
       pauseMic();
@@ -830,10 +844,10 @@ export function VoiceOnboardingView({
       );
     }, 0);
     return () => clearTimeout(timer);
-  }, [allRequiredReady, cardFlash, pauseMic]);
+  }, [cardFlash, isSetupComplete, pauseMic]);
 
-  const canUploadPdf = preExpenseRequiredReady || allRequiredReady || isReadyToFinish;
-  const canContinue = allRequiredReady;
+  const canUploadPdf = isEditMode || preExpenseRequiredReady || allRequiredReady || isReadyToFinish;
+  const canContinue = isEditMode || allRequiredReady;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top", "bottom"]}>

@@ -51,6 +51,7 @@ export const financialProfiles = pgTable("financial_profiles", {
   otherCommitments: doublePrecision("other_commitments").notNull().default(0),
   financialGoals: jsonb("financial_goals").$type<string[]>().notNull().default([]),
   financialChallenges: jsonb("financial_challenges").$type<string[]>().notNull().default([]),
+  resolvedFields: jsonb("resolved_fields").$type<Record<string, boolean>>().notNull().default({}),
   onboardingStep: integer("onboarding_step").notNull().default(1),
   onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

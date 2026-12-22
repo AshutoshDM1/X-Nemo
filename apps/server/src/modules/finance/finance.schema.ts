@@ -35,6 +35,7 @@ const financialProfileFieldsSchema = z.object({
   otherCommitments: z.number().min(0).optional(),
   financialGoals: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
   financialChallenges: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
+  resolvedFields: z.record(z.string(), z.boolean()).optional(),
 });
 
 export const updateOnboardingSchema = financialProfileFieldsSchema.extend({

@@ -242,8 +242,15 @@ function OnboardingForm({
   const [financialChallenges, setFinancialChallenges] = useState<string[]>(
     profile?.financialChallenges ?? [],
   );
-  const [overallMonthlyBudget, setOverallMonthlyBudget] = useState<number | null>(null);
-  const [initialSavingsGoal, setInitialSavingsGoal] = useState<InitialSavingsGoal | null>(null);
+  const [overallMonthlyBudget, setOverallMonthlyBudget] = useState<number | null>(
+    () => profile?.overallMonthlyBudget ?? null,
+  );
+  const [initialSavingsGoal, setInitialSavingsGoal] = useState<InitialSavingsGoal | null>(
+    () => profile?.initialSavingsGoal ?? null,
+  );
+  const [resolvedFields, setResolvedFields] = useState<Record<string, boolean>>(
+    () => profile?.resolvedFields ?? {},
+  );
 
   const totalMonthlyExpenses = useMemo(
     () =>
@@ -276,6 +283,7 @@ function OnboardingForm({
       otherCommitments: parseAmount(otherCommitmentsText),
       financialGoals,
       financialChallenges,
+      resolvedFields,
       ...(typeof overallMonthlyBudget === "number" && overallMonthlyBudget > 0
         ? { overallMonthlyBudget }
         : {}),
@@ -397,6 +405,9 @@ function OnboardingForm({
     }
     if (extracted.initialSavingsGoal && extracted.initialSavingsGoal.targetAmount > 0) {
       setInitialSavingsGoal(extracted.initialSavingsGoal);
+    }
+    if (extracted.resolvedFields) {
+      setResolvedFields((prev) => ({ ...prev, ...extracted.resolvedFields }));
     }
 
     const monthlyExpenses: MonthlyExpensesMap = {};

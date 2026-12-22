@@ -15,11 +15,16 @@ const selectionOptionSchema = z.object({
  * Interactive UI tools for Human-in-the-Loop (HITL) confirmations and dynamic
  * single/multi-option selections rendered directly inside the mobile chat.
  */
-export function createInteractionTools(defaultCurrencySymbol = "$") {
+export function createInteractionTools(
+  defaultCurrencySymbol = "$",
+  options?: { isConfirmedTurn?: boolean },
+) {
+  const isConfirmedTurn = options?.isConfirmedTurn === true;
+
   return {
     requestConfirmation: tool({
       description:
-        "Show an interactive Confirm / Cancel card in the chat UI and wait for the user's decision. MANDATORY: Call this instead of asking any yes/no or confirmation question in plain text (such as 'Are you sure?', 'Would you like me to proceed?', 'Should I go ahead?') whenever an action deletes data, modifies/replaces budgets or goals or settings, logs a high-value or ambiguous transaction, or whenever user approval is needed.",
+        "Show an interactive Confirm / Cancel card in the chat UI and wait for the user's decision. MANDATORY: Call this instead of asking any yes/no or confirmation question in plain text (such as 'Are you sure?', 'Would you like me to proceed?', 'Should I go ahead?') whenever an action deletes data, modifies/replaces budgets or goals or settings, logs a high-value or ambiguous transaction, or whenever user approval is needed. For delete/update confirmations on existing records, ALWAYS pass the exact record UUID as `targetId` (plus `actionType`).",
       inputSchema: z.object({
         title: z
           .string()
@@ -36,6 +41,25 @@ export function createInteractionTools(defaultCurrencySymbol = "$") {
           .min(4)
           .max(200)
           .describe("Concise action description used when resuming after confirmation."),
+        actionType: z
+          .enum([
+            "delete_transaction",
+            "delete_income",
+            "delete_budget",
+            "delete_goal",
+            "update",
+            "other",
+          ])
+          .optional()
+          .describe("Type of action awaiting confirmation."),
+        targetId: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe(
+            "Exact UUID of the target record from the lookup tool (e.g. transactionId, incomeId, budgetId, goalId). ALWAYS pass this for delete/update confirmations.",
+          ),
         confirmLabel: z
           .string()
           .min(1)
@@ -53,16 +77,38 @@ export function createInteractionTools(defaultCurrencySymbol = "$") {
           .optional()
           .describe("Use 'destructive' for deletes/removals and 'default' for additions/updates."),
       }),
-      execute: async ({ title, message, actionSummary, confirmLabel, cancelLabel, tone }) => ({
-        uiType: "confirmation" as const,
-        requiresConfirmation: true,
+      execute: async ({
         title,
         message,
         actionSummary,
-        confirmLabel: confirmLabel ?? "Confirm",
-        cancelLabel: cancelLabel ?? "Cancel",
-        tone: tone ?? "default",
-      }),
+        actionType,
+        targetId,
+        confirmLabel,
+        cancelLabel,
+        tone,
+      }) => {
+        if (isConfirmedTurn) {
+          return {
+            uiType: "confirmation_already_granted" as const,
+            requiresConfirmation: false,
+            message:
+              "The user ALREADY clicked Confirm in the latest message. Do NOT ask for confirmation again — look up the UUID if missing and immediately execute the write/delete tool with confirmed=true.",
+          };
+        }
+
+        return {
+          uiType: "confirmation" as const,
+          requiresConfirmation: true,
+          title,
+          message,
+          actionSummary,
+          ...(actionType ? { actionType } : {}),
+          ...(targetId ? { targetId } : {}),
+          confirmLabel: confirmLabel ?? "Confirm",
+          cancelLabel: cancelLabel ?? "Cancel",
+          tone: tone ?? "default",
+        };
+      },
     }),
 
     requestSelection: tool({

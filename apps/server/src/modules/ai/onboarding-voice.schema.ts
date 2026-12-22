@@ -22,6 +22,7 @@ export const VOICE_OPTIONAL_NONE_FIELDS = [
 export const onboardingVoiceRequestSchema = z.object({
   transcript: z.string().trim().min(1, "Transcript must not be empty").max(4000),
   explicitlyResolvedFields: z.array(z.enum(VOICE_OPTIONAL_NONE_FIELDS)).optional(),
+  isEditMode: z.boolean().optional(),
   currentProfile: z
     .object({
       ageRange: z.string().nullable().optional(),

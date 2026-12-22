@@ -35,7 +35,14 @@ import {
 import { AppError } from "../../middleware/error-handler.js";
 import { enqueueMemoryExtraction } from "../../queues/memory.queue.js";
 import { appendConversationMessage } from "../conversations/conversations.service.js";
-import { getFinanceSummary, getOrCreateFinancialProfile } from "../finance/finance.service.js";
+import {
+  createGoal,
+  getFinanceSummary,
+  getHydratedFinancialProfile,
+  getOrCreateFinancialProfile,
+  saveOnboardingProgress,
+  upsertBudget,
+} from "../finance/finance.service.js";
 import { buildUserMemoryContext } from "../memory/memory.service.js";
 import type { AiSpeakRequestInput, AiTextRequestInput } from "./ai.schema.js";
 import {
@@ -174,11 +181,14 @@ async function buildGenerationOptions(input: AiTextRequestInput, userId?: string
     : ["", { contextText: "", count: 0 }, null];
   const currencySymbol = getCurrencySymbolFromCode(userProfile?.currency);
 
+  const latestUserText = extractLatestUserText(promptTarget);
+  const isConfirmedTurn = /^Confirmed\. Please proceed/i.test(latestUserText?.trim() ?? "");
+
   const rawTools = userId
     ? {
         ...aiTools,
         ...createFinanceTools(userId),
-        ...createInteractionTools(currencySymbol),
+        ...createInteractionTools(currencySymbol, { isConfirmedTurn }),
         ...createNotificationTools(userId),
         ...createUserTools(userId),
         ...createMemoryTools(userId, input.conversationId),
@@ -203,8 +213,8 @@ async function buildGenerationOptions(input: AiTextRequestInput, userId?: string
     "- Whenever the user asks for a visual breakdown or budget progress, ALWAYS call `showFinancialVisualCard` right after `getBudgetStatus`/`getFinancialSummary`.",
     "- Whenever the user wants to log a transaction without full details, ALWAYS call `requestQuickTransaction`.",
     "- Whenever the user wants to set a budget/goal contribution without specifying an amount, ALWAYS call `requestAmountInput`.",
-    "- Whenever an action deletes data or needs approval, and the user has NOT already confirmed in the latest message, call `requestConfirmation` ONCE (do NOT also call `delete*` with `confirmed: false` on the same turn).",
-    "- CONFIRMATION RESUME RULE (CRITICAL): If the latest user message starts with 'Confirmed. Please proceed', the user has ALREADY clicked Confirm/Delete. NEVER call `requestConfirmation` again—immediately execute the write/delete tool with `confirmed: true`.",
+    "- Whenever an action deletes data or needs approval, and the user has NOT already confirmed in the latest message, look up the record first if needed and call `requestConfirmation` ONCE passing its exact UUID as `targetId` and the matching `actionType` (do NOT also call `delete*` with `confirmed: false` on the same turn).",
+    "- CONFIRMATION RESUME RULE (CRITICAL): If the latest user message starts with 'Confirmed. Please proceed', the user has ALREADY clicked Confirm/Delete. NEVER call `requestConfirmation` again — even if you need to call `getTransactions` / `getIncomeSources` / `getBudgetStatus` / `getSavingsGoals` first to find the UUID, immediately execute the write/delete tool with `confirmed: true` in the same turn.",
     "- For normal replies without another interactive card, ALWAYS call `suggestQuickReplies` with 2 concise follow-up pills.",
   ].join("\n");
 
@@ -214,9 +224,9 @@ async function buildGenerationOptions(input: AiTextRequestInput, userId?: string
         "",
         "VOICE MODE PERSONALITY & RESPONSE RULE (CRITICAL — ONLY FOR NEMO VOICE):",
         "- Your text will be spoken aloud directly to the user with ElevenLabs TTS. Reply in 1–2 short, lively, natural spoken sentences (max ~35 words).",
-        "- PERSONALITY: Sound warm, upbeat, playful, and like a witty money-savvy best friend — cheerful energy without being cringe or over-the-top.",
-        "- LIGHT HUMOR: Drop a quick, clever one-liner or playful nudge when it fits naturally (e.g., gently teasing a late-night snack run or celebrating a savings win).",
-        "- GEN Z SPRINKLE (5–10% MAX): Occasionally weave in one light, natural phrase when the vibe fits (e.g., 'lowkey', 'no cap', 'vibe check', 'Slay', 'highkey', 'main character energy') — never force slang into every reply, and keep money advice clear and trustworthy.",
+        "- PERSONALITY: Sound warm, upbeat, sharp, and like a witty money-savvy best friend — natural, charming, and never cringe.",
+        "- HUMOR (ABOUT 15–20%): Weave in a clever, light-hearted joke, playful roast, or witty one-liner whenever it fits naturally (e.g., gently teasing a late-night snack run, cheering a savings win, or poking fun at subscription creep).",
+        "- Use clean, everyday English — NO Gen Z slang.",
         "- Never joke about serious stress or debt; stay encouraging and supportive when the user is worried.",
         "- NEVER use markdown, bullet lists, numbered lists, tables, emojis, or URLs.",
         "- NEVER narrate tool calls, tool names, or internal steps — give only the concise spoken answer.",
@@ -457,7 +467,7 @@ function getVoiceChecklistStatus(
   return { capturedKeys, missingKeys };
 }
 
-export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput) {
+export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput, userId?: string) {
   if (!isAiGatewayConfigured()) {
     throw new AppError(
       503,
@@ -466,51 +476,94 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
     );
   }
 
-  const currentProfileRecord = (input.currentProfile ?? {}) as Record<string, unknown>;
-  const resolvedFields = input.explicitlyResolvedFields ?? [];
+  const dbProfile = userId ? await getHydratedFinancialProfile(userId).catch(() => null) : null;
+  const isEditMode = Boolean(input.isEditMode || dbProfile?.onboardingCompleted);
+
+  const clientProfile = (input.currentProfile ?? {}) as Record<string, unknown>;
+  const currentProfileRecord: Record<string, unknown> = {
+    ...(dbProfile
+      ? {
+          ageRange: dbProfile.ageRange,
+          employmentStatus: dbProfile.employmentStatus,
+          occupation: dbProfile.occupation,
+          currency: dbProfile.currency,
+          monthlyIncome: dbProfile.monthlyIncome,
+          primaryIncomeSource: dbProfile.primaryIncomeSource,
+          payFrequency: dbProfile.payFrequency,
+          monthlyExpenses: dbProfile.monthlyExpenses,
+          currentSavings: dbProfile.currentSavings,
+          existingDebt: dbProfile.existingDebt,
+          financialGoals: dbProfile.financialGoals,
+          financialChallenges: dbProfile.financialChallenges,
+          overallMonthlyBudget: dbProfile.overallMonthlyBudget ?? undefined,
+          initialSavingsGoal: dbProfile.initialSavingsGoal ?? null,
+        }
+      : {}),
+    ...clientProfile,
+  };
+
+  const dbResolvedTrue = Object.entries(dbProfile?.resolvedFields ?? {})
+    .filter(([, val]) => val === true)
+    .map(([key]) => key);
+  const resolvedFields = Array.from(
+    new Set([...(dbResolvedTrue ?? []), ...(input.explicitlyResolvedFields ?? [])]),
+  );
   const beforeStatus = getVoiceChecklistStatus(currentProfileRecord, resolvedFields);
 
-  const prompt = [
-    "You are Nemo, a friendly, smart personal finance onboarding assistant.",
-    "Extract ALL fields explicitly stated OR clearly implied in the latest transcript. Return null for anything not mentioned or implied. Never hallucinate numbers or labels.",
-    "If the transcript looks like background noise or a speech-to-text hallucination (e.g. 'post them in the comments', 'thanks for watching', 'subscribe'), extract nothing, leave explicitlyNoneFields empty, and politely re-ask the next missing question.",
-    `EXACT UI CHECKLIST SYNC (SOURCE OF TRUTH): ${beforeStatus.capturedKeys.length}/13 fields are currently complete.`,
-    `Already completed fields (DO NOT re-ask ANY of these): ${JSON.stringify(beforeStatus.capturedKeys)}`,
-    `Remaining missing fields in EXACT order: ${JSON.stringify(beforeStatus.missingKeys)}`,
-    "SMART AUTO-DERIVATION RULES (CRITICAL — DO NOT RE-ASK IMPLIED FIELDS):",
-    "- 'software engineer' / 'developer' / 'manager' / 'analyst' / 'employee' / 'salaried' -> infer employmentStatus='Employed', occupation=<role>, primaryIncomeSource='Salary'.",
-    "- 'freelancer' / 'freelance <role>' -> infer employmentStatus='Freelancer', occupation=<role>, primaryIncomeSource='Freelance'.",
-    "- 'business owner' / 'founder' / 'shop owner' / 'entrepreneur' -> infer employmentStatus='Self-Employed', primaryIncomeSource='Business'.",
-    "- 'student' / 'studying' -> infer employmentStatus='Student', occupation='Student'.",
-    "- 'retired' -> infer employmentStatus='Retired'.",
-    "- 'unemployed' / 'not working' -> infer employmentStatus='Unemployed'.",
-    "- '50k a month' / 'per month' / 'monthly' -> infer payFrequency='monthly' (also 'per week'->'weekly', 'every 2 weeks'/'bi-weekly'->'biweekly', 'per year'/'yearly'/'annual'->'annual').",
-    "- Currency words/symbols: rupees/INR/₹ -> 'INR', dollars/USD/$ -> 'USD', euros/EUR/€ -> 'EUR', pounds/GBP/£ -> 'GBP', CAD -> 'CAD', AUD -> 'AUD'.",
-    "- 'save 50,000 for emergency fund' / 'trip goal 30,000' -> infer initialSavingsGoal={ title: 'Emergency Fund', targetAmount: 50000 } AND financialGoals=['Build savings'].",
-    "- 'no debt' / 'debt free' / 'zero debt' -> set existingDebt=0 and add 'existingDebt' to explicitlyNoneFields.",
-    "- 'no savings' / 'zero savings' -> set currentSavings=0 and add 'currentSavings' to explicitlyNoneFields.",
-    "- IMPORTANT FOR monthlyExpenses: ANY single expense category (e.g. transportation, groceries, rent) marks `monthlyExpenses` as 100% COMPLETE. Never ask for additional expense categories once any expense is captured!",
-    "STRICT ONE-QUESTION-AT-A-TIME RULE: After extracting & auto-deriving everything from the latest transcript, pick the FIRST still-missing field from `Remaining missing fields` and ask ONE short, natural question for ONLY that field.",
-    "Field definitions (13 total):",
-    "1. ageRange (ask exact age: 'How old are you?' — never list brackets. Map number: <25->'18-24', 25-34->'25-34', 35-44->'35-44', 45-54->'45-54', 55+->'55+') — REQUIRED",
-    "2. employmentStatus — REQUIRED (auto-derive from role when possible)",
-    "3. occupation — optional ('none'/skip allowed)",
-    "4. currency — REQUIRED (auto-derive from spoken currency when possible)",
-    "5. monthlyIncome — REQUIRED (number > 0)",
-    "6. primaryIncomeSource — optional (auto-derive from job/employment when possible)",
-    "7. payFrequency — REQUIRED (auto-derive from 'a month'/'weekly'/etc.)",
-    "8. currentSavings — optional (0/'none' allowed)",
-    "9. monthlyExpenses — optional (any 1 category or 'none'/skip allowed)",
-    "10. overallMonthlyBudget (e.g. 'What overall monthly spending budget would you like to aim for?') — REQUIRED (must be a positive number > 0, NEVER skip or add to explicitlyNoneFields)",
-    "11. existingDebt (e.g. 'Do you have any existing debt or loans? You can say none.') — optional (0/'none' allowed)",
-    "12. savingsGoal (e.g. 'Would you like to set a first savings goal with a target amount, like an emergency fund? You can say none.') — optional ('none'/skip allowed)",
-    "13. financialChallenges (e.g. 'Do you face any challenges managing your finances? You can say none.') — optional ('none'/skip allowed)",
-    "NEGATIVE / NONE / SKIP RULE: Add a field to `explicitlyNoneFields` ONLY if the user EXPLICITLY answered that field as none/nothing/zero/skip in the LATEST transcript. Never mark an unasked field as none. Never include required fields (`ageRange`, `currency`, `monthlyIncome`, `overallMonthlyBudget`) in `explicitlyNoneFields`.",
-    "If ALL 13 fields are now complete after this transcript, set isCompleteSuggestion=true and set replyText to: 'All profile details are captured! Tap Continue below to finish setup (or Upload PDF to import a bank statement).'",
-    `Current profile snapshot: ${JSON.stringify(currentProfileRecord)}`,
-    `Already resolved as none/skipped: ${JSON.stringify(resolvedFields)}`,
-    `Latest user transcript: "${input.transcript}"`,
-  ].join("\n\n");
+  const prompt = isEditMode
+    ? [
+        "You are Nemo, a friendly personal finance assistant helping an existing user UPDATE their saved financial profile.",
+        "The user already completed onboarding! DO NOT walk through the 13 onboarding questions or ask for 'missing' fields.",
+        "Extract ONLY the field(s) the user explicitly asks to update or change in the latest transcript. Return null for every other field.",
+        "If the user says they want to clear an optional field (`occupation`, `currentSavings`, `monthlyExpenses`, `existingDebt`, `savingsGoal`, `financialChallenges`) to none/zero, add that field to `explicitlyNoneFields` (and set `currentSavings`/`existingDebt` to `0` if applicable).",
+        "If the user tries to clear a REQUIRED field (`ageRange`, `employmentStatus`, `currency`, `monthlyIncome`, `payFrequency`, `overallMonthlyBudget`) to none/empty, do NOT update it — politely explain that it is required and ask what new value they'd like instead.",
+        "In `replyText`, briefly confirm the update(s) made and end with: 'Anything else you'd like to update?'",
+        "Always set `isCompleteSuggestion=false` in update mode.",
+        `Saved profile snapshot: ${JSON.stringify(currentProfileRecord)}`,
+        `Latest user transcript: "${input.transcript}"`,
+      ].join("\n\n")
+    : [
+        "You are Nemo, a friendly, smart personal finance onboarding assistant.",
+        "Extract ALL fields explicitly stated OR clearly implied in the latest transcript. Return null for anything not mentioned or implied. Never hallucinate numbers or labels.",
+        "If the transcript looks like background noise or a speech-to-text hallucination (e.g. 'post them in the comments', 'thanks for watching', 'subscribe'), extract nothing, leave explicitlyNoneFields empty, and politely re-ask the next missing question.",
+        `EXACT UI CHECKLIST SYNC (SOURCE OF TRUTH): ${beforeStatus.capturedKeys.length}/13 fields are currently complete.`,
+        `Already completed fields (DO NOT re-ask ANY of these): ${JSON.stringify(beforeStatus.capturedKeys)}`,
+        `Remaining missing fields in EXACT order: ${JSON.stringify(beforeStatus.missingKeys)}`,
+        "SMART AUTO-DERIVATION RULES (CRITICAL — DO NOT RE-ASK IMPLIED FIELDS):",
+        "- 'software engineer' / 'developer' / 'manager' / 'analyst' / 'employee' / 'salaried' -> infer employmentStatus='Employed', occupation=<role>, primaryIncomeSource='Salary'.",
+        "- 'freelancer' / 'freelance <role>' -> infer employmentStatus='Freelancer', occupation=<role>, primaryIncomeSource='Freelance'.",
+        "- 'business owner' / 'founder' / 'shop owner' / 'entrepreneur' -> infer employmentStatus='Self-Employed', primaryIncomeSource='Business'.",
+        "- 'student' / 'studying' -> infer employmentStatus='Student', occupation='Student'.",
+        "- 'retired' -> infer employmentStatus='Retired'.",
+        "- 'unemployed' / 'not working' -> infer employmentStatus='Unemployed'.",
+        "- '50k a month' / 'per month' / 'monthly' -> infer payFrequency='monthly' (also 'per week'->'weekly', 'every 2 weeks'/'bi-weekly'->'biweekly', 'per year'/'yearly'/'annual'->'annual').",
+        "- Currency words/symbols: rupees/INR/₹ -> 'INR', dollars/USD/$ -> 'USD', euros/EUR/€ -> 'EUR', pounds/GBP/£ -> 'GBP', CAD -> 'CAD', AUD -> 'AUD'.",
+        "- 'save 50,000 for emergency fund' / 'trip goal 30,000' -> infer initialSavingsGoal={ title: 'Emergency Fund', targetAmount: 50000 } AND financialGoals=['Build savings'].",
+        "- 'no debt' / 'debt free' / 'zero debt' -> set existingDebt=0 and add 'existingDebt' to explicitlyNoneFields.",
+        "- 'no savings' / 'zero savings' -> set currentSavings=0 and add 'currentSavings' to explicitlyNoneFields.",
+        "- IMPORTANT FOR monthlyExpenses: ANY single expense category (e.g. transportation, groceries, rent) marks `monthlyExpenses` as 100% COMPLETE. Never ask for additional expense categories once any expense is captured!",
+        "REQUIRED-FIELD REFUSAL RULE (CRITICAL): If the user says 'none', 'skip', 'I don't want to share', or refuses ANY REQUIRED field (`ageRange`, `employmentStatus`, `currency`, `monthlyIncome`, `payFrequency`, `overallMonthlyBudget`), DO NOT mark it complete or invent a value. Politely explain that it is required so you can build their financial plan, and ask them to share a valid value.",
+        "STRICT ONE-QUESTION-AT-A-TIME RULE: After extracting & auto-deriving everything from the latest transcript, pick the FIRST still-missing field from `Remaining missing fields` and ask ONE short, natural question for ONLY that field.",
+        "Field definitions (13 total):",
+        "1. ageRange (ask exact age: 'How old are you?' — never list brackets. Map number: <25->'18-24', 25-34->'25-34', 35-44->'35-44', 45-54->'45-54', 55+->'55+') — REQUIRED",
+        "2. employmentStatus — REQUIRED (auto-derive from role when possible)",
+        "3. occupation — optional ('none'/skip allowed)",
+        "4. currency — REQUIRED (auto-derive from spoken currency when possible)",
+        "5. monthlyIncome — REQUIRED (number > 0)",
+        "6. primaryIncomeSource — optional (auto-derive from job/employment when possible)",
+        "7. payFrequency — REQUIRED (auto-derive from 'a month'/'weekly'/etc.)",
+        "8. currentSavings — optional (0/'none' allowed)",
+        "9. monthlyExpenses — optional (any 1 category or 'none'/skip allowed)",
+        "10. overallMonthlyBudget (e.g. 'What overall monthly spending budget would you like to aim for?') — REQUIRED (must be a positive number > 0, NEVER skip or add to explicitlyNoneFields)",
+        "11. existingDebt (e.g. 'Do you have any existing debt or loans? You can say none.') — optional (0/'none' allowed)",
+        "12. savingsGoal (e.g. 'Would you like to set a first savings goal with a target amount, like an emergency fund? You can say none.') — optional ('none'/skip allowed)",
+        "13. financialChallenges (e.g. 'Do you face any challenges managing your finances? You can say none.') — optional ('none'/skip allowed)",
+        "NEGATIVE / NONE / SKIP RULE: Add a field to `explicitlyNoneFields` ONLY if the user EXPLICITLY answered that field as none/nothing/zero/skip in the LATEST transcript. Never mark an unasked field as none. Never include required fields (`ageRange`, `currency`, `monthlyIncome`, `overallMonthlyBudget`) in `explicitlyNoneFields`.",
+        "If ALL 13 fields are now complete after this transcript, set isCompleteSuggestion=true and set replyText to: 'All profile details are captured! Tap Continue below to finish setup (or Upload PDF to import a bank statement).'",
+        `Current profile snapshot: ${JSON.stringify(currentProfileRecord)}`,
+        `Already resolved as none/skipped: ${JSON.stringify(resolvedFields)}`,
+        `Latest user transcript: "${input.transcript}"`,
+      ].join("\n\n");
 
   const { result: voiceRes } = await generateTextWithFallback(
     {
@@ -583,11 +636,47 @@ export async function extractVoiceOnboarding(input: OnboardingVoiceRequestInput)
     ]),
   );
   const afterStatus = getVoiceChecklistStatus(mergedProfile, mergedResolved);
-  const isAllComplete = afterStatus.missingKeys.length === 0;
+  const resolvedFlagsMap: Record<string, boolean> = {};
+  for (const key of afterStatus.capturedKeys) {
+    resolvedFlagsMap[key] = true;
+  }
+
+  // Persist resolved flags (and Edit Mode budget/goal updates) directly on the server
+  // so both old APKs and new APKs retain every answered / "none" state across restarts.
+  if (userId) {
+    try {
+      await saveOnboardingProgress(userId, {
+        resolvedFields: resolvedFlagsMap,
+      });
+      if (isEditMode) {
+        if (typeof extractedFields.overallMonthlyBudget === "number") {
+          await upsertBudget(userId, {
+            category: "overall",
+            monthlyLimit: extractedFields.overallMonthlyBudget,
+          });
+        }
+        const newGoal = extractedFields.initialSavingsGoal as
+          | { title: string; targetAmount: number }
+          | undefined;
+        if (newGoal && newGoal.targetAmount > 0) {
+          await createGoal(userId, {
+            title: newGoal.title,
+            targetAmount: newGoal.targetAmount,
+            currentAmount: 0,
+          });
+        }
+      }
+    } catch (persistErr) {
+      console.warn("[VoiceOnboarding] Failed to persist resolvedFields:", persistErr);
+    }
+  }
+
+  const isAllComplete = !isEditMode && afterStatus.missingKeys.length === 0;
 
   return {
     extractedFields,
     noneFields,
+    resolvedFields: resolvedFlagsMap,
     capturedCount: afterStatus.capturedKeys.length,
     remainingKeys: afterStatus.missingKeys,
     replyText: isAllComplete

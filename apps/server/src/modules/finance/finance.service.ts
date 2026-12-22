@@ -82,6 +82,14 @@ function buildProfileUpdates(
     ...(input.financialChallenges !== undefined
       ? { financialChallenges: input.financialChallenges }
       : {}),
+    ...(input.resolvedFields !== undefined
+      ? {
+          resolvedFields: {
+            ...(existing?.resolvedFields ?? {}),
+            ...input.resolvedFields,
+          },
+        }
+      : {}),
     updatedAt: new Date(),
   };
 }
@@ -98,6 +106,59 @@ export async function getOrCreateFinancialProfile(userId: string): Promise<Finan
 
   const [created] = await db.insert(financialProfiles).values({ userId }).returning();
   return created;
+}
+
+export type HydratedFinancialProfile = FinancialProfile & {
+  overallMonthlyBudget?: number | null;
+  initialSavingsGoal?: {
+    title: string;
+    targetAmount: number;
+    targetDate?: string;
+  } | null;
+};
+
+/**
+ * Returns the user's financial profile hydrated with their overall monthly budget
+ * and latest savings goal so onboarding/edit mode always reflects saved DB state.
+ */
+export async function getHydratedFinancialProfile(
+  userId: string,
+): Promise<HydratedFinancialProfile> {
+  const [profile, overallBudgetRows, latestGoalRows] = await Promise.all([
+    getOrCreateFinancialProfile(userId),
+    db
+      .select({ monthlyLimit: budgets.monthlyLimit })
+      .from(budgets)
+      .where(and(eq(budgets.userId, userId), eq(budgets.category, "overall")))
+      .limit(1),
+    db
+      .select({
+        title: savingsGoals.title,
+        targetAmount: savingsGoals.targetAmount,
+        targetDate: savingsGoals.targetDate,
+      })
+      .from(savingsGoals)
+      .where(eq(savingsGoals.userId, userId))
+      .orderBy(desc(savingsGoals.createdAt))
+      .limit(1),
+  ]);
+
+  const overallBudget = overallBudgetRows[0]?.monthlyLimit ?? null;
+  const latestGoal = latestGoalRows[0]
+    ? {
+        title: latestGoalRows[0].title,
+        targetAmount: latestGoalRows[0].targetAmount,
+        ...(latestGoalRows[0].targetDate
+          ? { targetDate: latestGoalRows[0].targetDate.toISOString() }
+          : {}),
+      }
+    : null;
+
+  return {
+    ...profile,
+    overallMonthlyBudget: overallBudget,
+    initialSavingsGoal: latestGoal,
+  };
 }
 
 async function syncUserCurrencyPreference(

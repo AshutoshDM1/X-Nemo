@@ -29,7 +29,7 @@ import {
   deleteTransaction,
   getFinanceSummary,
   getFinancialInsights,
-  getOrCreateFinancialProfile,
+  getHydratedFinancialProfile,
   listBudgets,
   listGoals,
   listIncomes,
@@ -44,7 +44,7 @@ import {
 
 export async function getProfileHandler(req: Request, res: Response): Promise<void> {
   const { user } = getAuthSession(req);
-  const profile = await getOrCreateFinancialProfile(user.id);
+  const profile = await getHydratedFinancialProfile(user.id);
   res.json({ profile });
 }
 
